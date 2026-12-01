@@ -2,8 +2,9 @@ version: "1.0"
 
 # Optional: set to false for projects with no dev environment (e.g. tooling that
 # is itself the orchestrator). `docker`, `setup` and `commands` must then be
-# omitted, `ngramx up`/`down` do nothing, and the Gigabyte harness opens just an
-# agent for the project with no `ngramx shell` pane.
+# omitted and `ngramx up`/`down` do nothing. `ngramx worktree` still creates and
+# removes worktrees, just without a Docker environment, and the Gigabyte harness
+# opens those tabs without an `ngramx shell` pane.
 # dev_environment: false
 
 docker:

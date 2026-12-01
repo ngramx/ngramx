@@ -169,7 +169,7 @@ class ReviewCommand extends Command
         try {
             $configPath = $this->configLoader->findConfigFile();
             $config = $this->configLoader->load($configPath);
-            if ($this->declineWithoutDevEnvironment($config, $formatter)) {
+            if (!$worktreeMode && $this->declineWithoutDevEnvironment($config, $formatter)) {
                 return Command::FAILURE;
             }
 
@@ -415,6 +415,22 @@ class ReviewCommand extends Command
             $namespace = WorktreeIdentity::namespaceFor($folderName);
         }
 
+        if (!$config->devEnvironment) {
+            return $this->runWorktreeWithoutEnvironment(
+                $input,
+                $output,
+                $formatter,
+                $repositoryPath,
+                $worktreePath,
+                $selectedBranch,
+                $ticketNumber,
+                $ticketSlug,
+                $folderName,
+                $createNewBranch,
+                $popStash,
+            );
+        }
+
         $noHostMapping = (bool) $input->getOption('no-host-mapping');
         $publishHostPorts = !$noHostMapping;
 
@@ -469,32 +485,16 @@ class ReviewCommand extends Command
         // working directory that resolves to nothing. See the recreate below.
         $worktreeWasCreated = !$this->gitRepositoryService->worktreeExists($repositoryPath, $worktreePath);
 
-        if (!$worktreeWasCreated) {
-            $formatter->info("Reusing existing worktree: $worktreePath");
-        } elseif ($createNewBranch) {
-            $formatter->info('Fetching the latest integration branch from origin before creating a new branch...');
-            if (!$this->gitRepositoryService->prepareIntegrationBranchForNewWorktree($repositoryPath)) {
-                $message = 'Failed to fetch the latest integration branch from origin before creating a new branch.';
-                $details = trim($this->gitRepositoryService->lastCheckoutError());
-                if ($details !== '') {
-                    $message .= "\n\n" . OutputFormatter::escape($details);
-                }
-                $formatter->error($message);
-
-                return Command::FAILURE;
-            }
-
-            $formatter->info("Creating new branch $selectedBranch with worktree at .ngramx/worktrees/$folderName");
-            if (!$this->gitRepositoryService->addWorktreeWithNewBranch($repositoryPath, $worktreePath, $selectedBranch)) {
-                $formatter->error("Failed to create the new branch '$selectedBranch'. It may already exist and be checked out elsewhere — switch that checkout off it or pick a different name, then retry.");
-                return Command::FAILURE;
-            }
-        } else {
-            $formatter->info("Creating worktree for $selectedBranch at .ngramx/worktrees/$folderName");
-            if (!$this->gitRepositoryService->addWorktree($repositoryPath, $worktreePath, $selectedBranch)) {
-                $formatter->error('Failed to create git worktree. The branch may already be checked out elsewhere — switch the main checkout off it or remove the stale worktree, then retry.');
-                return Command::FAILURE;
-            }
+        if (!$this->ensureWorktreeCheckout(
+            $repositoryPath,
+            $worktreePath,
+            $selectedBranch,
+            $folderName,
+            $worktreeWasCreated,
+            $createNewBranch,
+            $formatter,
+        )) {
+            return Command::FAILURE;
         }
 
         // Hide worktrees from the parent checkout's git status and Cursor indexer.
@@ -957,6 +957,117 @@ class ReviewCommand extends Command
             return Command::FAILURE;
         }
 
+        $output->writeln('');
+
+        return Command::SUCCESS;
+    }
+
+    /**
+     * Create the git worktree (and branch when asked) unless it already exists.
+     */
+    private function ensureWorktreeCheckout(
+        string $repositoryPath,
+        string $worktreePath,
+        string $selectedBranch,
+        string $folderName,
+        bool $worktreeWasCreated,
+        bool $createNewBranch,
+        OutputFormatter $formatter,
+    ): bool {
+        if (!$worktreeWasCreated) {
+            $formatter->info("Reusing existing worktree: $worktreePath");
+        } elseif ($createNewBranch) {
+            $formatter->info('Fetching the latest integration branch from origin before creating a new branch...');
+            if (!$this->gitRepositoryService->prepareIntegrationBranchForNewWorktree($repositoryPath)) {
+                $message = 'Failed to fetch the latest integration branch from origin before creating a new branch.';
+                $details = trim($this->gitRepositoryService->lastCheckoutError());
+                if ($details !== '') {
+                    $message .= "\n\n" . OutputFormatter::escape($details);
+                }
+                $formatter->error($message);
+
+                return false;
+            }
+
+            $formatter->info("Creating new branch $selectedBranch with worktree at .ngramx/worktrees/$folderName");
+            if (!$this->gitRepositoryService->addWorktreeWithNewBranch($repositoryPath, $worktreePath, $selectedBranch)) {
+                $formatter->error("Failed to create the new branch '$selectedBranch'. It may already exist and be checked out elsewhere — switch that checkout off it or pick a different name, then retry.");
+                return false;
+            }
+        } else {
+            $formatter->info("Creating worktree for $selectedBranch at .ngramx/worktrees/$folderName");
+            if (!$this->gitRepositoryService->addWorktree($repositoryPath, $worktreePath, $selectedBranch)) {
+                $formatter->error('Failed to create git worktree. The branch may already be checked out elsewhere — switch the main checkout off it or remove the stale worktree, then retry.');
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * `dev_environment: false`: create the worktree and run the editor and
+     * worktree-create hooks, but never touch Docker, ports, URLs or .env.
+     */
+    private function runWorktreeWithoutEnvironment(
+        InputInterface $input,
+        OutputInterface $output,
+        OutputFormatter $formatter,
+        string $repositoryPath,
+        string $worktreePath,
+        string $selectedBranch,
+        string $ticketNumber,
+        string $ticketSlug,
+        string $folderName,
+        bool $createNewBranch,
+        bool $popStash,
+    ): int {
+        $formatter->info('This project has no dev environment — creating the worktree only.');
+
+        $worktreeWasCreated = !$this->gitRepositoryService->worktreeExists($repositoryPath, $worktreePath);
+        if (!$this->ensureWorktreeCheckout(
+            $repositoryPath,
+            $worktreePath,
+            $selectedBranch,
+            $folderName,
+            $worktreeWasCreated,
+            $createNewBranch,
+            $formatter,
+        )) {
+            return Command::FAILURE;
+        }
+
+        $this->gitExcludeManager->ensureExcluded($repositoryPath, self::EXCLUDE_ENTRY);
+        $this->gitExcludeManager->ensureCursorIgnored($repositoryPath, self::EXCLUDE_ENTRY);
+        $this->seedWorktreeConfig($repositoryPath, $worktreePath, $formatter);
+
+        if ($popStash) {
+            $formatter->info('Restoring stashed changes into the worktree...');
+            if (!$this->gitRepositoryService->stashPop($worktreePath)) {
+                $formatter->warning(
+                    'Could not restore stashed changes automatically. Run `git stash pop` in the worktree to recover them.'
+                );
+            }
+        }
+
+        $resolvedWorktreePath = realpath($worktreePath) ?: $worktreePath;
+        $hookContext = [
+            'worktree_path' => $resolvedWorktreePath,
+            'path' => $resolvedWorktreePath,
+            'branch' => $selectedBranch,
+            'ticket' => $ticketNumber,
+            'ticket_slug' => $ticketSlug,
+            'url' => '',
+            'repository_path' => $repositoryPath,
+            'folder' => $folderName,
+        ];
+
+        if (!$this->launchPostReviewEditor($input, $repositoryPath, $resolvedWorktreePath, $hookContext, $formatter)
+            || !$this->runConfiguredHooks(HookEvent::WorktreeCreate, $repositoryPath, $hookContext, $resolvedWorktreePath, $formatter)) {
+            return Command::FAILURE;
+        }
+
+        $formatter->url('Worktree', $worktreePath);
         $output->writeln('');
 
         return Command::SUCCESS;
@@ -1527,6 +1638,17 @@ class ReviewCommand extends Command
         string $repositoryPath,
         string $worktreePath
     ): bool {
+        // No dev environment: nothing was started, so skip every Docker step.
+        if ($this->configLoader->declaresNoDevEnvironment($repositoryPath . '/ngramx.yml')) {
+            $this->gitRepositoryService->removeWorktree($repositoryPath, $worktreePath);
+            if (is_dir($worktreePath)) {
+                (new Process(['rm', '-rf', $worktreePath]))->mustRun();
+                $this->gitRepositoryService->pruneWorktrees($repositoryPath);
+            }
+
+            return !is_dir($worktreePath);
+        }
+
         if (file_exists($worktreePath . '/.ngramx.lock')) {
             $originalCwd = getcwd();
             if ($originalCwd !== false && chdir($worktreePath) !== false) {

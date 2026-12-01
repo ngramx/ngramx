@@ -12,5 +12,6 @@ Add a top-level `dev_environment: false` option to `ngramx.yml` for projects tha
 ## Changes
 
 - `ConfigValidator`/`ConfigLoader`/`NgramxConfig`: `dev_environment` (bool, default true); `docker` is optional when false, and `docker`/`setup`/`commands` are rejected alongside it.
-- `ngramx up`/`down` print a notice and exit 0; shell, logs, rebuild, show-url, secure, review and worktree print it and exit 1.
-- Harness (separate repo, gigabyte-harness): `no_dev_env` helper; project opens an agent tab in the project folder with the general layout (no app shell pane, no "+ new worktree" tab); worktree cleanup refused.
+- `ngramx up`/`down` print a notice and exit 0; shell, logs, rebuild, show-url, secure and `review` (without `--worktree`) print it and exit 1.
+- `ngramx worktree` still works: it creates the git worktree and runs the editor/`onWorktreeCreate` hooks, but skips Docker, ports, URLs and `.env`. `--cleanup` removes the checkout without any Docker steps.
+- Harness (separate repo, gigabyte-harness): `no_dev_env` helper; worktree tabs of such projects use the general layout (agent + local shell, no `ngramx shell` pane). "+ new worktree" is unchanged.
