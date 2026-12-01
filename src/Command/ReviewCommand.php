@@ -8,6 +8,7 @@ use Exception;
 use Ngramx\Auth\AuthBypassAttempt;
 use Ngramx\Auth\AuthBypassLink;
 use Ngramx\Auth\AuthBypassUrl;
+use Ngramx\Command\Concerns\DeclinesWithoutDevEnvironment;
 use Ngramx\Config\ConfigLoader;
 use Ngramx\Config\EnvFileSeeder;
 use Ngramx\Config\Exception\ConfigException;
@@ -61,6 +62,8 @@ use Symfony\Component\Process\Process;
 
 class ReviewCommand extends Command
 {
+    use DeclinesWithoutDevEnvironment;
+
     private const WORKTREE_DIR = '.ngramx/worktrees';
     private const EXCLUDE_ENTRY = '/.ngramx/worktrees/';
 
@@ -166,6 +169,9 @@ class ReviewCommand extends Command
         try {
             $configPath = $this->configLoader->findConfigFile();
             $config = $this->configLoader->load($configPath);
+            if ($this->declineWithoutDevEnvironment($config, $formatter)) {
+                return Command::FAILURE;
+            }
 
             $primaryService = $config->docker->primaryService;
             $composeFile = $config->docker->composeFile;

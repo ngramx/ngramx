@@ -1,0 +1,4 @@
+version: "1.0"
+
+# This project is itself tooling: there is no Docker dev environment to start.
+dev_environment: false

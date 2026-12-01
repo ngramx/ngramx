@@ -14,6 +14,9 @@ readonly class NgramxConfig
      * @param array<string, CommandDefinition> $commands
      * @param string $defaultTeam Ticket-team prefix used to expand bare ticket
      *        numbers (e.g. `ngramx worktree 2345` => `gig-2345`).
+     * @param bool $devEnvironment False when the project declares
+     *        `dev_environment: false`: there is no Docker stack to start, so
+     *        `$docker` is an empty placeholder and must not be used.
      */
     public function __construct(
         public string $version,
@@ -27,6 +30,7 @@ readonly class NgramxConfig
         public ?PostmacloneConfig $postmaclone = null,
         public ?string $postmacloneError = null,
         public AuthBypassConfig $authBypass = new AuthBypassConfig(),
+        public bool $devEnvironment = true,
     ) {
     }
 }

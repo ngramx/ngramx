@@ -86,6 +86,27 @@ class ConfigLoader
     }
 
     /**
+     * Cheap pre-check, usable before Docker is touched, for whether the file
+     * opts out of a dev environment with `dev_environment: false`.
+     */
+    public function declaresNoDevEnvironment(string $path): bool
+    {
+        $filePath = $this->resolveConfigPath($path);
+        $content = is_file($filePath) ? file_get_contents($filePath) : false;
+        if ($content === false) {
+            return false;
+        }
+
+        try {
+            $config = Yaml::parse($content);
+        } catch (\Exception) {
+            return false;
+        }
+
+        return is_array($config) && !$this->validator->hasDevEnvironment($config);
+    }
+
+    /**
      * Find ngramx.yml in current or parent directories
      *
      * @throws ConfigException
@@ -153,7 +174,10 @@ class ConfigLoader
      */
     private function buildConfig(array $config, string $configDir, ?string $postmacloneError = null): NgramxConfig
     {
-        $docker = $this->buildDockerConfig($config['docker'], $configDir);
+        $devEnvironment = $this->validator->hasDevEnvironment($config);
+        $docker = $devEnvironment
+            ? $this->buildDockerConfig($config['docker'], $configDir)
+            : new DockerConfig(composeFile: '', primaryService: '', appUrl: '');
         $setup = $this->buildSetupConfig($config['setup'] ?? []);
         $n8n = $this->buildN8nConfig($config['n8n'] ?? [], $configDir);
         $secrets = $this->buildSecretsConfig($config['secrets'] ?? []);
@@ -177,6 +201,7 @@ class ConfigLoader
             postmaclone: $postmaclone,
             postmacloneError: $postmacloneError,
             authBypass: $this->buildAuthBypassConfig($config['auth'] ?? null),
+            devEnvironment: $devEnvironment,
         );
     }
 

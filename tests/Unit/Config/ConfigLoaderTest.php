@@ -62,6 +62,56 @@ class ConfigLoaderTest extends TestCase
         $this->assertFalse($db->hasExplicitProbe());
     }
 
+    public function test_it_loads_a_project_without_a_dev_environment(): void
+    {
+        $config = $this->loader->load(__DIR__ . '/../../fixtures/ngramx-no-dev-environment.yml');
+
+        $this->assertFalse($config->devEnvironment);
+        $this->assertSame([], $config->commands);
+    }
+
+    public function test_dev_environment_defaults_to_true(): void
+    {
+        $config = $this->loader->load(__DIR__ . '/../../fixtures/ngramx.yml');
+
+        $this->assertTrue($config->devEnvironment);
+    }
+
+    public function test_it_rejects_a_non_boolean_dev_environment(): void
+    {
+        $this->expectException(ConfigException::class);
+        $this->expectExceptionMessage('dev_environment must be a boolean');
+
+        (new ConfigValidator())->validate(['version' => '1.0', 'dev_environment' => 'no']);
+    }
+
+    public function test_it_rejects_docker_config_when_there_is_no_dev_environment(): void
+    {
+        $this->expectException(ConfigException::class);
+        $this->expectExceptionMessage('docker cannot be set when dev_environment is false');
+
+        (new ConfigValidator())->validate([
+            'version' => '1.0',
+            'dev_environment' => false,
+            'docker' => ['compose_file' => 'a.yml', 'primary_service' => 'app', 'app_url' => 'http://x'],
+        ]);
+    }
+
+    public function test_docker_is_still_required_by_default(): void
+    {
+        $this->expectException(ConfigException::class);
+        $this->expectExceptionMessage('Missing required field: docker');
+
+        (new ConfigValidator())->validate(['version' => '1.0']);
+    }
+
+    public function test_it_detects_a_file_that_declares_no_dev_environment(): void
+    {
+        $this->assertTrue($this->loader->declaresNoDevEnvironment(__DIR__ . '/../../fixtures/ngramx-no-dev-environment.yml'));
+        $this->assertFalse($this->loader->declaresNoDevEnvironment(__DIR__ . '/../../fixtures/ngramx.yml'));
+        $this->assertFalse($this->loader->declaresNoDevEnvironment(__DIR__ . '/../../fixtures/does-not-exist.yml'));
+    }
+
     public function test_it_throws_exception_for_missing_file(): void
     {
         $this->expectException(ConfigException::class);

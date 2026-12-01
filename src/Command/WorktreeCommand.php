@@ -59,6 +59,9 @@ class WorktreeCommand extends ReviewCommand
         try {
             $configPath = $this->configLoader->findConfigFile();
             $config = $this->configLoader->load($configPath);
+            if ($this->declineWithoutDevEnvironment($config, $formatter)) {
+                return Command::FAILURE;
+            }
             $repositoryPath = dirname($configPath);
 
             if ((bool) $input->getOption('list')) {

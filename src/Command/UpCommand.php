@@ -45,6 +45,8 @@ use Symfony\Component\Process\Process;
 
 class UpCommand extends Command
 {
+    private const NO_DEV_ENVIRONMENT_MESSAGE = 'This project has no dev environment (dev_environment: false in ngramx.yml); nothing to do.';
+
     private readonly CertInspector $certInspector;
     private readonly WorktreeOwnershipReconciler $ownershipReconciler;
     private readonly HooksConfigLoader $hooksConfigLoader;
@@ -102,6 +104,14 @@ class UpCommand extends Command
         try {
             $formatter->welcome();
 
+            // Projects declaring `dev_environment: false` have no stack to start.
+            $configPath = $this->configLoader->findConfigFile();
+            if ($this->configLoader->declaresNoDevEnvironment($configPath)) {
+                $formatter->info(self::NO_DEV_ENVIRONMENT_MESSAGE);
+
+                return Command::SUCCESS;
+            }
+
             // Ensure the Docker daemon is running, launching it automatically
             // (Docker Desktop on macOS/Windows/WSL, or the systemd unit on
             // Linux) when it isn't.
@@ -118,7 +128,6 @@ class UpCommand extends Command
             }
 
             // Load configuration
-            $configPath = $this->configLoader->findConfigFile();
             $config = $this->configLoader->load($configPath);
             $projectRoot = dirname($configPath);
 
