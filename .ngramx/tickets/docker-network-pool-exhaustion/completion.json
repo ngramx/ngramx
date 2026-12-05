@@ -1,7 +1,7 @@
 {
   "title": "fix(docker): Recover When Docker Runs Out Of Network Subnets",
   "description": "When `docker compose up` fails with 'all predefined address pools have been fully subnetted', ngramx now prunes unused Docker networks and retries once, and explains how to free or enlarge the pool if that is not enough.",
-  "pr_url": "",
+  "pr_url": "https://github.com/ngramx/ngramx/pull/79",
   "linear_url": null,
   "test_urls": [],
   "test_plan": [
