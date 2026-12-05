@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.64.1](https://github.com/ngramx/ngramx/compare/v2.64.0...v2.64.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* prune unused Docker networks and retry when address pools are exhausted ([#79](https://github.com/ngramx/ngramx/issues/79)) ([7e0fc73](https://github.com/ngramx/ngramx/commit/7e0fc73593baecd24cb8037e89b60525d3395823))
+
 # [2.64.0](https://github.com/ngramx/ngramx/compare/v2.63.0...v2.64.0) (2026-11-27)
 
 
