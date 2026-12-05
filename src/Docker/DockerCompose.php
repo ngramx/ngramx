@@ -24,6 +24,13 @@ class DockerCompose
      */
     private const DAEMON_PROBE_BACKOFF = 2;
 
+    private readonly NetworkPoolReclaimer $networkPoolReclaimer;
+
+    public function __construct(?NetworkPoolReclaimer $networkPoolReclaimer = null)
+    {
+        $this->networkPoolReclaimer = $networkPoolReclaimer ?? new NetworkPoolReclaimer();
+    }
+
     /**
      * Check if the Docker daemon is running and accessible.
      *
@@ -205,24 +212,78 @@ class DockerCompose
 
         $effectiveTimeout = $timeout ?? ($rebuild ? 1800 : 300);
 
-        $process = new Process($command);
-        $process->setTimeout($effectiveTimeout);
-        // Ensure docker-compose emits progress without buffering/TTY detection.
-        $process->setEnv(['DOCKER_BUILDKIT_PROGRESS' => 'plain', 'BUILDKIT_PROGRESS' => 'plain']);
+        $process = $this->runUpWithNetworkPoolRetry(
+            function () use ($command, $effectiveTimeout, $outputCallback): Process {
+                $process = new Process($command);
+                $process->setTimeout($effectiveTimeout);
+                // Ensure docker-compose emits progress without buffering/TTY detection.
+                $process->setEnv(['DOCKER_BUILDKIT_PROGRESS' => 'plain', 'BUILDKIT_PROGRESS' => 'plain']);
 
-        try {
-            $process->run($outputCallback);
-        } catch (ProcessTimedOutException) {
-            throw new \RuntimeException(
-                "Docker Compose timed out after {$effectiveTimeout}s. Use --timeout to increase the limit (e.g. --timeout 3600)."
-            );
-        }
+                try {
+                    $process->run($outputCallback);
+                } catch (ProcessTimedOutException) {
+                    throw new \RuntimeException(
+                        "Docker Compose timed out after {$effectiveTimeout}s. Use --timeout to increase the limit (e.g. --timeout 3600)."
+                    );
+                }
+
+                return $process;
+            },
+            $outputCallback,
+        );
 
         if (!$process->isSuccessful()) {
             throw new \RuntimeException(
-                "Failed to start Docker Compose services: {$process->getErrorOutput()}"
+                $this->upFailureMessage('Failed to start Docker Compose services', $process)
             );
         }
+    }
+
+    /**
+     * Run a `compose up` attempt, and if it failed because Docker has no free
+     * bridge-network subnets, prune unused networks and try exactly once more.
+     *
+     * @param callable(): Process $attempt
+     * @param callable(string, string): void|null $outputCallback
+     */
+    private function runUpWithNetworkPoolRetry(callable $attempt, ?callable $outputCallback): Process
+    {
+        $process = $attempt();
+        if ($process->isSuccessful() || !NetworkPoolReclaimer::isPoolExhausted($this->combinedOutput($process))) {
+            return $process;
+        }
+
+        $removed = $this->networkPoolReclaimer->reclaim();
+        if ($removed === []) {
+            return $process;
+        }
+
+        $message = sprintf(
+            "\n[ngramx] Docker ran out of network subnets; pruned %d unused network(s) and retrying.\n",
+            count($removed),
+        );
+        if ($outputCallback !== null) {
+            $outputCallback(Process::ERR, $message);
+        } elseif (defined('STDERR') && is_resource(STDERR)) {
+            fwrite(STDERR, $message);
+        }
+
+        return $attempt();
+    }
+
+    private function upFailureMessage(string $prefix, Process $process): string
+    {
+        $message = "{$prefix}: {$process->getErrorOutput()}";
+        if (NetworkPoolReclaimer::isPoolExhausted($this->combinedOutput($process))) {
+            $message .= "\n\n" . NetworkPoolReclaimer::remediationHint();
+        }
+
+        return $message;
+    }
+
+    private function combinedOutput(Process $process): string
+    {
+        return $process->getErrorOutput() . "\n" . $process->getOutput();
     }
 
     /**
@@ -249,14 +310,21 @@ class DockerCompose
         $command[] = '-d';
         $command[] = '--build';
 
-        $process = new Process($command);
-        $process->setTimeout(1800);
-        $process->setEnv(['DOCKER_BUILDKIT_PROGRESS' => 'plain', 'BUILDKIT_PROGRESS' => 'plain']);
-        $process->run($outputCallback);
+        $process = $this->runUpWithNetworkPoolRetry(
+            static function () use ($command, $outputCallback): Process {
+                $process = new Process($command);
+                $process->setTimeout(1800);
+                $process->setEnv(['DOCKER_BUILDKIT_PROGRESS' => 'plain', 'BUILDKIT_PROGRESS' => 'plain']);
+                $process->run($outputCallback);
+
+                return $process;
+            },
+            $outputCallback,
+        );
 
         if (!$process->isSuccessful()) {
             throw new \RuntimeException(
-                "Failed to rebuild Docker Compose services: {$process->getErrorOutput()}"
+                $this->upFailureMessage('Failed to rebuild Docker Compose services', $process)
             );
         }
     }
