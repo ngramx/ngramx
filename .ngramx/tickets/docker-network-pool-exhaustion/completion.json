@@ -1,0 +1,37 @@
+{
+  "title": "fix(docker): Recover When Docker Runs Out Of Network Subnets",
+  "description": "When `docker compose up` fails with 'all predefined address pools have been fully subnetted', ngramx now prunes unused Docker networks and retries once, and explains how to free or enlarge the pool if that is not enough.",
+  "pr_url": "",
+  "linear_url": null,
+  "test_urls": [],
+  "test_plan": [
+    {
+      "description": "A worktree starts after Docker's network pool has filled with unused networks",
+      "status": "active",
+      "steps": [
+        "Check the bridge network count: `docker network ls --filter driver=bridge -q | wc -l` (about 31 is the default limit)",
+        "Fill the pool with unused networks: `for i in $(seq 1 40); do docker network create ngramx-pool-test-$i || break; done`",
+        "Run `ngramx worktree <ticket>` (or `ngramx up`) for a project that creates its own network",
+        "Expect '[ngramx] Docker ran out of network subnets; pruned N unused network(s) and retrying.' and the stack to start",
+        "Confirm the `ngramx-pool-test-*` networks are gone and networks used by running or stopped containers remain"
+      ]
+    },
+    {
+      "description": "The error explains what to do when pruning cannot free a subnet",
+      "status": "active",
+      "steps": [
+        "Fill the pool with networks that each have a stopped container attached, so `docker network prune` cannot remove them",
+        "Run `ngramx up`",
+        "Expect it to fail once, without a retry loop, with the pool error plus guidance on `ngramx worktree --cleanup` and `default-address-pools`"
+      ]
+    },
+    {
+      "description": "Unrelated start failures are unaffected",
+      "status": "active",
+      "steps": [
+        "Occupy a port the project needs, then run `ngramx up`",
+        "Expect the usual port-conflict error, with no network pruning and no pool guidance"
+      ]
+    }
+  ]
+}
