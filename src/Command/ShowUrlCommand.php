@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Ngramx\Command;
 
+use Ngramx\Command\Concerns\DeclinesWithoutDevEnvironment;
 use Ngramx\Config\ConfigLoader;
 use Ngramx\Config\Exception\ConfigException;
 use Ngramx\Config\LockFile;
 use Ngramx\Config\LockFileData;
 use Ngramx\Docker\PortOffsetManager;
 use Ngramx\Http\EndpointUrls;
+use Ngramx\Output\OutputFormatter;
 use Ngramx\Worktree\WorktreeUrlResolver;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -19,6 +21,8 @@ use Symfony\Component\Yaml\Yaml;
 
 class ShowUrlCommand extends Command
 {
+    use DeclinesWithoutDevEnvironment;
+
     private readonly WorktreeUrlResolver $worktreeUrlResolver;
 
     public function __construct(
@@ -51,6 +55,9 @@ class ShowUrlCommand extends Command
             // Load configuration
             $configPath = $this->configLoader->findConfigFile();
             $config = $this->configLoader->load($configPath);
+            if ($this->declineWithoutDevEnvironment($config, new OutputFormatter($output))) {
+                return Command::FAILURE;
+            }
 
             // Get base URL from config
             $appUrl = $config->docker->appUrl;

@@ -24,7 +24,11 @@ class ConfigValidator
     public function validate(array $config, bool $includePostmaclone = true): void
     {
         $this->validateRequiredFields($config);
-        $this->validateDockerSection($config['docker']);
+        if (!$this->hasDevEnvironment($config)) {
+            $this->validateDevEnvironmentOptOut($config);
+        } else {
+            $this->validateDockerSection($config['docker']);
+        }
 
         if (isset($config['setup'])) {
             $this->validateSetupSection($config['setup']);
@@ -915,8 +919,37 @@ class ConfigValidator
             throw new ConfigException('Missing required field: version');
         }
 
-        if (!isset($config['docker'])) {
-            throw new ConfigException('Missing required field: docker');
+        if (isset($config['dev_environment']) && !is_bool($config['dev_environment'])) {
+            throw new ConfigException('dev_environment must be a boolean');
+        }
+
+        if ($this->hasDevEnvironment($config) && !isset($config['docker'])) {
+            throw new ConfigException('Missing required field: docker (or set dev_environment: false)');
+        }
+    }
+
+    /**
+     * A project opts out of a dev environment with `dev_environment: false`.
+     *
+     * @param array<string, mixed> $config
+     */
+    public function hasDevEnvironment(array $config): bool
+    {
+        return ($config['dev_environment'] ?? true) !== false;
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @throws ConfigException
+     */
+    private function validateDevEnvironmentOptOut(array $config): void
+    {
+        foreach (['docker', 'setup', 'commands'] as $section) {
+            if (isset($config[$section])) {
+                throw new ConfigException(
+                    "{$section} cannot be set when dev_environment is false (there is no environment to configure)"
+                );
+            }
         }
     }
 

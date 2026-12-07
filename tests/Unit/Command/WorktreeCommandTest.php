@@ -483,6 +483,37 @@ class WorktreeCommandTest extends TestCase
         $this->assertStringContainsString('Reusing existing worktree', $tester->getDisplay());
     }
 
+    public function test_it_only_creates_the_worktree_when_there_is_no_dev_environment(): void
+    {
+        $base = $this->createMockConfig();
+        $this->setupConfigLoader(new NgramxConfig(
+            version: '1.0',
+            docker: $base->docker,
+            setup: $base->setup,
+            n8n: $base->n8n,
+            devEnvironment: false,
+        ));
+        $this->preCreateWorktreeDirectory('gig-123');
+
+        $this->stubNoTicketPrefixMatches();
+        $this->gitRepositoryService->expects($this->any())->method('findBranchesContaining')->willReturn([]);
+        $this->gitRepositoryService->expects($this->any())->method('localBranchExists')->willReturn(false);
+        $this->gitRepositoryService->expects($this->any())->method('worktreeExists')->willReturn(false);
+        $this->gitRepositoryService->expects($this->once())
+            ->method('addWorktreeWithNewBranch')
+            ->willReturn(true);
+
+        // No Docker, no environment startup.
+        $this->dockerCompose->expects($this->never())->method('isServiceRunning');
+        $this->commandOrchestrator->expects($this->never())->method('run');
+
+        $tester = new CommandTester($this->createCommand());
+        $exitCode = $tester->execute(['ticket' => 'gig-123']);
+
+        $this->assertSame(0, $exitCode, $tester->getDisplay());
+        $this->assertStringContainsString('creating the worktree only', $tester->getDisplay());
+    }
+
     public function test_it_runs_the_on_review_hook_when_a_worktree_is_ready(): void
     {
         mkdir($this->tmpDir . '/.ngramx');

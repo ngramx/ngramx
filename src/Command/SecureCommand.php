@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ngramx\Command;
 
+use Ngramx\Command\Concerns\DeclinesWithoutDevEnvironment;
 use Ngramx\Config\ConfigLoader;
 use Ngramx\Output\OutputFormatter;
 use Symfony\Component\Console\Command\Command;
@@ -13,6 +14,8 @@ use Symfony\Component\Process\Process;
 
 class SecureCommand extends Command
 {
+    use DeclinesWithoutDevEnvironment;
+
     public function __construct(
         private readonly ConfigLoader $configLoader,
     ) {
@@ -33,6 +36,9 @@ class SecureCommand extends Command
         try {
             $configPath = $this->configLoader->findConfigFile();
             $config = $this->configLoader->load($configPath);
+            if ($this->declineWithoutDevEnvironment($config, $formatter)) {
+                return Command::FAILURE;
+            }
         } catch (\Exception $e) {
             $formatter->error("Failed to load configuration: {$e->getMessage()}");
             return Command::FAILURE;

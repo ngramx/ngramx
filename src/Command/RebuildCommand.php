@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ngramx\Command;
 
+use Ngramx\Command\Concerns\DeclinesWithoutDevEnvironment;
 use Ngramx\Config\ConfigLoader;
 use Ngramx\Config\Exception\ConfigException;
 use Ngramx\Config\LockFile;
@@ -23,6 +24,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 class RebuildCommand extends Command
 {
+    use DeclinesWithoutDevEnvironment;
+
     public function __construct(
         private readonly ConfigLoader $configLoader,
         private readonly DockerCompose $dockerCompose,
@@ -59,6 +62,9 @@ class RebuildCommand extends Command
 
             $configPath = $this->configLoader->findConfigFile();
             $config = $this->configLoader->load($configPath);
+            if ($this->declineWithoutDevEnvironment($config, $formatter)) {
+                return Command::FAILURE;
+            }
 
             $formatter->info("Loaded configuration from: $configPath");
 
