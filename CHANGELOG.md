@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.66.2](https://github.com/ngramx/ngramx/compare/v2.66.1...v2.66.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* update the harness before replacing the running PHAR (GIG-4929) ([cf75259](https://github.com/ngramx/ngramx/commit/cf7525913d4326ef8f8ecbf791e2b8c0cb212649))
+
 ## [2.66.1](https://github.com/ngramx/ngramx/compare/v2.66.0...v2.66.1) (2026-12-07)
 
 
