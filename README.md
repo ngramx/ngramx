@@ -169,6 +169,7 @@ This command:
 2. Compares with your current version
 3. Downloads and installs the update if available
 4. Creates a backup before updating
+5. If the [Gigabyte Harness](https://github.com/gigabyte-software/gigabyte-harness) (`harness`) is installed, runs `harness update` too (`--check` runs `harness update --check`). Nothing happens if it isn't installed.
 
 **Note**: Only works when running as the installed PHAR.
 

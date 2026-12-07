@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ngramx\Command;
 
 use Ngramx\Output\OutputFormatter;
+use Ngramx\Update\HarnessUpdater;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -14,6 +15,11 @@ class SelfUpdateCommand extends Command
 {
     private const GITHUB_REPO = 'ngramx/ngramx';
     private const GITHUB_API_URL = 'https://api.github.com/repos/' . self::GITHUB_REPO . '/releases/latest';
+
+    public function __construct(private readonly HarnessUpdater $harnessUpdater = new HarnessUpdater())
+    {
+        parent::__construct();
+    }
 
     protected function configure(): void
     {
@@ -46,9 +52,20 @@ class SelfUpdateCommand extends Command
             return Command::FAILURE;
         }
 
-        $checkOnly = $input->getOption('check');
-        $force = $input->getOption('force');
+        $checkOnly = (bool) $input->getOption('check');
+        $force = (bool) $input->getOption('force');
 
+        $status = $this->updateCli($formatter, $checkOnly, $force, $pharPath);
+        if ($status !== Command::SUCCESS) {
+            return $status;
+        }
+
+        // The harness is optional: only update it when it is installed.
+        return $this->harnessUpdater->update($formatter, $checkOnly) ? Command::SUCCESS : Command::FAILURE;
+    }
+
+    private function updateCli(OutputFormatter $formatter, bool $checkOnly, bool $force, string $pharPath): int
+    {
         try {
             $formatter->section('Checking for updates');
 
