@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [2.65.0](https://github.com/ngramx/ngramx/compare/v2.64.1...v2.65.0) (2026-12-07)
+
+
+### Features
+
+* **GIG-4885:** add dev_environment: false option for projects with no dev environment ([3e5681e](https://github.com/ngramx/ngramx/commit/3e5681e7c25b9c9bb62605b36d231efb7d05b6a2))
+* **GIG-4885:** let ngramx worktree create and clean up worktrees without a dev environment ([a983b48](https://github.com/ngramx/ngramx/commit/a983b48df7d5a51a385e4ab5a7fa97e7a7d3ba33))
+
 ## [2.64.1](https://github.com/ngramx/ngramx/compare/v2.64.0...v2.64.1) (2026-12-05)
 
 
