@@ -194,7 +194,7 @@ class GitRepositoryService
     /**
      * Whether origin (or $remote) has a remote-tracking branch of this name.
      */
-    private function remoteTrackingBranchExists(
+    public function remoteTrackingBranchExists(
         string $repositoryPath,
         string $branch,
         string $remote = 'origin'

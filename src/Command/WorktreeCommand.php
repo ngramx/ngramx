@@ -109,10 +109,19 @@ class WorktreeCommand extends ReviewCommand
             // heuristic. Automation that already knows which branch it wants
             // otherwise has no way to say so.
             $pinnedBranch = $input->getOption('branch');
-            if (is_string($pinnedBranch) && trim($pinnedBranch) !== '') {
-                $pinnedBranch = trim($pinnedBranch);
+            $pinnedBranch = is_string($pinnedBranch) ? trim($pinnedBranch) : '';
 
+            // The argument may itself be the exact name of an existing branch
+            // ("feat/retire-nova-flux"). Slugging it as a ticket would turn the
+            // slash into a dash, miss the branch and start a fresh one from the
+            // integration branch, so treat it as `--branch=<name>`.
+            if ($pinnedBranch === '' && $this->isExistingBranchName($repositoryPath, $rawTicket)) {
+                $pinnedBranch = $rawTicket;
+            }
+
+            if ($pinnedBranch !== '') {
                 $branchIsKnown = $this->gitRepositoryService->localBranchExists($repositoryPath, $pinnedBranch)
+                    || $this->gitRepositoryService->remoteTrackingBranchExists($repositoryPath, $pinnedBranch)
                     || $this->gitRepositoryService->findBranchesContaining($repositoryPath, $pinnedBranch) !== [];
 
                 $formatter->info($branchIsKnown
@@ -245,6 +254,24 @@ class WorktreeCommand extends ReviewCommand
             $formatter->error("Error: {$e->getMessage()}");
             return Command::FAILURE;
         }
+    }
+
+    /**
+     * Whether $name is exactly an existing local branch or an origin branch
+     * (not merely a substring of one, unlike the ticket search). Plain ticket
+     * references are excluded.
+     */
+    private function isExistingBranchName(string $repositoryPath, string $name): bool
+    {
+        // "4964", "gig-4964" and "gig4964" are ticket references, never branch
+        // names: they keep going through the ticket search, which also finds
+        // descriptively suffixed siblings.
+        if (preg_match('/^(?:[a-z]+-?)?\d+$/i', $name) === 1) {
+            return false;
+        }
+
+        return $this->gitRepositoryService->localBranchExists($repositoryPath, $name)
+            || $this->gitRepositoryService->remoteTrackingBranchExists($repositoryPath, $name);
     }
 
     /**

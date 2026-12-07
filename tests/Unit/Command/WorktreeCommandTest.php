@@ -324,6 +324,59 @@ class WorktreeCommandTest extends TestCase
         $this->assertContains('55', $searched);
     }
 
+    public function test_it_uses_an_existing_remote_branch_when_given_its_exact_name(): void
+    {
+        $this->setupConfigLoader($this->createMockConfig());
+        $this->preCreateWorktreeDirectory('feat-retire-nova-flux');
+
+        $this->gitRepositoryService->expects($this->any())->method('localBranchExists')->willReturn(false);
+        $this->gitRepositoryService->expects($this->any())
+            ->method('remoteTrackingBranchExists')
+            ->with($this->tmpDir, 'feat/retire-nova-flux')
+            ->willReturn(true);
+        $this->gitRepositoryService->expects($this->any())->method('findBranchesContaining')->willReturn([]);
+        $this->gitRepositoryService->expects($this->never())->method('findBranchesForTicketPrefix');
+        $this->gitRepositoryService->expects($this->any())->method('worktreeExists')->willReturn(false);
+
+        $this->gitRepositoryService->expects($this->once())
+            ->method('addWorktree')
+            ->with($this->tmpDir, $this->stringContains('feat-retire-nova-flux'), 'feat/retire-nova-flux')
+            ->willReturn(true);
+        $this->gitRepositoryService->expects($this->never())->method('addWorktreeWithNewBranch');
+
+        $this->commandOrchestrator->expects($this->once())->method('run')->willReturn(1.0);
+
+        $tester = new CommandTester($this->createCommand());
+        $exitCode = $tester->execute(['ticket' => 'feat/retire-nova-flux']);
+
+        $this->assertSame(0, $exitCode, $tester->getDisplay());
+        $this->assertStringContainsString("Using the requested branch 'feat/retire-nova-flux'", $tester->getDisplay());
+        $this->assertStringNotContainsString('No existing branches found', $tester->getDisplay());
+    }
+
+    public function test_it_uses_an_existing_local_branch_when_given_its_exact_name(): void
+    {
+        $this->setupConfigLoader($this->createMockConfig());
+        $this->preCreateWorktreeDirectory('feat-local-only');
+
+        $this->gitRepositoryService->expects($this->any())->method('localBranchExists')->willReturn(true);
+        $this->gitRepositoryService->expects($this->any())->method('worktreeExists')->willReturn(false);
+
+        $this->gitRepositoryService->expects($this->once())
+            ->method('addWorktree')
+            ->with($this->tmpDir, $this->anything(), 'feat/local-only')
+            ->willReturn(true);
+        $this->gitRepositoryService->expects($this->never())->method('addWorktreeWithNewBranch');
+
+        $this->commandOrchestrator->expects($this->once())->method('run')->willReturn(1.0);
+
+        $tester = new CommandTester($this->createCommand());
+        $exitCode = $tester->execute(['ticket' => 'feat/local-only']);
+
+        $this->assertSame(0, $exitCode, $tester->getDisplay());
+        $this->assertStringContainsString("Using the requested branch 'feat/local-only'", $tester->getDisplay());
+    }
+
     public function test_it_uses_an_existing_remote_branch_instead_of_creating_one(): void
     {
         $this->setupConfigLoader($this->createMockConfig());
