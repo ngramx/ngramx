@@ -1,7 +1,7 @@
 {
   "title": "GIG-4885: Add Dev Environment Opt-Out For Projects Without One",
   "description": "Adds a top-level `dev_environment: false` option to ngramx.yml for projects with no Docker stack. `ngramx up`/`down` become no-ops and `ngramx worktree` creates and removes worktrees without touching Docker.",
-  "pr_url": "",
+  "pr_url": "https://github.com/ngramx/ngramx/pull/80",
   "linear_url": "https://linear.app/gigabyte/issue/GIG-4885/add-ngramx-config-option-to-skip-dev-environment-provisioning",
   "test_urls": [],
   "test_plan": [
