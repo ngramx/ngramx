@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ngramx\Tests\Unit\Command;
 
 use Ngramx\Command\SelfUpdateCommand;
+use Ngramx\Update\HarnessUpdater;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -16,7 +17,7 @@ class SelfUpdateCommandTest extends TestCase
     protected function setUp(): void
     {
         $application = new Application();
-        $application->add(new SelfUpdateCommand());
+        $application->add(new SelfUpdateCommand($this->noHarness()));
 
         $command = $application->find('update');
         $this->commandTester = new CommandTester($command);
@@ -31,6 +32,29 @@ class SelfUpdateCommandTest extends TestCase
         $this->assertStringContainsString('Update is only available when running as PHAR', $output);
         $this->assertStringContainsString('git pull origin main', $output);
         $this->assertEquals(1, $this->commandTester->getStatusCode());
+    }
+
+    public function test_it_updates_the_harness_even_when_the_cli_cannot_update(): void
+    {
+        $commands = [];
+        $harness = new HarnessUpdater(
+            static fn (): string => '/usr/bin/harness',
+            static function (array $command) use (&$commands): int {
+                $commands[] = $command;
+
+                return 0;
+            },
+            null,
+        );
+        $application = new Application();
+        $application->add(new SelfUpdateCommand($harness));
+        $tester = new CommandTester($application->find('update'));
+
+        $tester->execute([]);
+
+        // CLI step fails (not a PHAR) but the harness is still updated.
+        $this->assertSame(1, $tester->getStatusCode());
+        $this->assertSame([['/usr/bin/harness', 'update']], $commands);
     }
 
     public function test_it_has_check_option(): void
@@ -70,5 +94,10 @@ class SelfUpdateCommandTest extends TestCase
 
         $this->assertEquals('update', $command->getName());
         $this->assertEquals('Update Ngramx CLI to the latest version', $command->getDescription());
+    }
+
+    private function noHarness(): HarnessUpdater
+    {
+        return new HarnessUpdater(static fn (): ?string => null, static fn (): int => 0, null);
     }
 }

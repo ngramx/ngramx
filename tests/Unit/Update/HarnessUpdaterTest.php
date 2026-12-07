@@ -78,6 +78,26 @@ class HarnessUpdaterTest extends TestCase
         $this->assertStringContainsString('Harness update failed (exit status 1)', $display);
     }
 
+    public function test_it_runs_as_the_invoking_user_under_sudo(): void
+    {
+        $commands = [];
+        $updater = new HarnessUpdater(
+            static fn (): string => '/home/kryten/.local/bin/harness',
+            static function (array $command) use (&$commands): int {
+                $commands[] = $command;
+
+                return 0;
+            },
+            'kryten',
+        );
+
+        $this->assertTrue($updater->update($this->formatter, false));
+        $this->assertSame(
+            [['sudo', '-u', 'kryten', '-H', '/home/kryten/.local/bin/harness', 'update']],
+            $commands,
+        );
+    }
+
     public function test_exit_10_is_a_failure_when_not_checking(): void
     {
         $commands = [];

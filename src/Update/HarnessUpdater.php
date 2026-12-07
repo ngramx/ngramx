@@ -29,13 +29,19 @@ class HarnessUpdater
     /** @var callable(list<string>, callable(string): void): int */
     private $run;
 
+    /** The user the harness belongs to when we are running as root via sudo, otherwise null. */
+    private ?string $runAsUser;
+
     /**
      * @param (callable(): ?string)|null $locate Returns the harness path, or null when not installed.
      * @param (callable(list<string>, callable(string): void): int)|null $run Runs a command, streams output to the callback, returns the exit status.
+     * @param string|null $runAsUser Run the harness as this user via sudo. Defaults to the invoking user when running as root under sudo.
      */
-    public function __construct(?callable $locate = null, ?callable $run = null)
+    public function __construct(?callable $locate = null, ?callable $run = null, ?string $runAsUser = null)
     {
-        $this->locate = $locate ?? static fn (): ?string => (new ExecutableFinder())->find(self::BINARY);
+        $this->runAsUser = $runAsUser ?? self::detectSudoUser();
+        $user = $this->runAsUser;
+        $this->locate = $locate ?? static fn (): ?string => (new ExecutableFinder())->find(self::BINARY, null, self::userBinDirs($user));
         $this->run = $run ?? static function (array $command, callable $onOutput): int {
             $process = new Process($command);
             $process->setTimeout(self::TIMEOUT_SECONDS);
@@ -45,6 +51,39 @@ class HarnessUpdater
 
             return $process->getExitCode() ?? 1;
         };
+    }
+
+    /**
+     * The harness is a per-user install (~/.local/bin), so when `sudo ngramx update`
+     * runs as root we must look in, and run as, the invoking user instead.
+     */
+    private static function detectSudoUser(): ?string
+    {
+        $user = getenv('SUDO_USER');
+        if (!is_string($user) || $user === '' || $user === 'root') {
+            return null;
+        }
+        if (!function_exists('posix_geteuid') || posix_geteuid() !== 0) {
+            return null;
+        }
+
+        return $user;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function userBinDirs(?string $user): array
+    {
+        if ($user === null || !function_exists('posix_getpwnam')) {
+            return [];
+        }
+        $info = posix_getpwnam($user);
+        if ($info === false) {
+            return [];
+        }
+
+        return [$info['dir'] . '/.local/bin', $info['dir'] . '/bin'];
     }
 
     public function isInstalled(): bool
@@ -67,6 +106,9 @@ class HarnessUpdater
         $command = [$path, 'update'];
         if ($checkOnly) {
             $command[] = '--check';
+        }
+        if ($this->runAsUser !== null) {
+            $command = ['sudo', '-u', $this->runAsUser, '-H', ...$command];
         }
 
         $status = ($this->run)($command, static function (string $buffer) use ($formatter): void {

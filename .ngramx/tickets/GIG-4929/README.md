@@ -13,3 +13,4 @@ The Harness now has `version` and `update` commands and uses semantic versioning
 - Added `Ngramx\Update\HarnessUpdater`: finds `harness` on `PATH` and runs `harness update` (`--check` is passed through; exit 10 means "update available").
 - `SelfUpdateCommand` runs it after the CLI step, including when the CLI is already up to date.
 - Tests in `tests/Unit/Update/HarnessUpdaterTest.php`; README updated.
+- Fix: under `sudo` the harness was not found (root's `PATH`). `HarnessUpdater` now looks in `SUDO_USER`'s `~/.local/bin` and runs `sudo -u <user> -H harness update`; the harness step also runs when the CLI step fails.

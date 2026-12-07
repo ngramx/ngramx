@@ -169,7 +169,7 @@ This command:
 2. Compares with your current version
 3. Downloads and installs the update if available
 4. Creates a backup before updating
-5. If the [Gigabyte Harness](https://github.com/gigabyte-software/gigabyte-harness) (`harness`) is installed, runs `harness update` too (`--check` runs `harness update --check`). Nothing happens if it isn't installed.
+5. If the [Gigabyte Harness](https://github.com/gigabyte-software/gigabyte-harness) (`harness`) is installed, runs `harness update` too (`--check` runs `harness update --check`). Nothing happens if it isn't installed. The harness is a per-user install, so under `sudo ngramx update` it is found in, and run as, the invoking user (`SUDO_USER`). It updates even if the CLI step fails (for example, no write permission to the PHAR).
 
 **Note**: Only works when running as the installed PHAR.
 

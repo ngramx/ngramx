@@ -34,6 +34,20 @@ class SelfUpdateCommand extends Command
     {
         $formatter = new OutputFormatter($output);
 
+        $checkOnly = (bool) $input->getOption('check');
+        $force = (bool) $input->getOption('force');
+
+        $cliStatus = $this->updateCli($formatter, $checkOnly, $force);
+
+        // The harness is optional and updates independently of the CLI (it is a
+        // per-user install, so a CLI permission failure must not skip it).
+        $harnessOk = $this->harnessUpdater->update($formatter, $checkOnly);
+
+        return $cliStatus === Command::SUCCESS && $harnessOk ? Command::SUCCESS : Command::FAILURE;
+    }
+
+    private function updateCli(OutputFormatter $formatter, bool $checkOnly, bool $force): int
+    {
         // Check if running as PHAR
         $pharPath = \Phar::running(false);
         if (empty($pharPath)) {
@@ -52,20 +66,6 @@ class SelfUpdateCommand extends Command
             return Command::FAILURE;
         }
 
-        $checkOnly = (bool) $input->getOption('check');
-        $force = (bool) $input->getOption('force');
-
-        $status = $this->updateCli($formatter, $checkOnly, $force, $pharPath);
-        if ($status !== Command::SUCCESS) {
-            return $status;
-        }
-
-        // The harness is optional: only update it when it is installed.
-        return $this->harnessUpdater->update($formatter, $checkOnly) ? Command::SUCCESS : Command::FAILURE;
-    }
-
-    private function updateCli(OutputFormatter $formatter, bool $checkOnly, bool $force, string $pharPath): int
-    {
         try {
             $formatter->section('Checking for updates');
 
