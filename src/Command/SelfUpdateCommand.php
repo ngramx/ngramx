@@ -37,11 +37,15 @@ class SelfUpdateCommand extends Command
         $checkOnly = (bool) $input->getOption('check');
         $force = (bool) $input->getOption('force');
 
-        $cliStatus = $this->updateCli($formatter, $checkOnly, $force);
-
         // The harness is optional and updates independently of the CLI (it is a
         // per-user install, so a CLI permission failure must not skip it).
+        //
+        // It must run BEFORE the CLI step: that step replaces this PHAR on disk, and
+        // PHP loads classes from a PHAR lazily, so any class first used after the
+        // swap is read from the new file at the old file's offsets and crashes.
         $harnessOk = $this->harnessUpdater->update($formatter, $checkOnly);
+
+        $cliStatus = $this->updateCli($formatter, $checkOnly, $force);
 
         return $cliStatus === Command::SUCCESS && $harnessOk ? Command::SUCCESS : Command::FAILURE;
     }

@@ -14,3 +14,4 @@ The Harness now has `version` and `update` commands and uses semantic versioning
 - `SelfUpdateCommand` runs it after the CLI step, including when the CLI is already up to date.
 - Tests in `tests/Unit/Update/HarnessUpdaterTest.php`; README updated.
 - Fix: under `sudo` the harness was not found (root's `PATH`). `HarnessUpdater` now looks in `SUDO_USER`'s `~/.local/bin` and runs `sudo -u <user> -H harness update`; the harness step also runs when the CLI step fails.
+- Fix: the harness step runs before the CLI step. The CLI step replaces the running PHAR, and lazily autoloaded classes (e.g. `ExecutableFinder`) then crash with 'internal corruption of phar'.
