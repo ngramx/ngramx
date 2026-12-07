@@ -144,7 +144,7 @@ class Application extends BaseApplication
 
     public function __construct()
     {
-        parent::__construct('Ngramx CLI', '2.65.0');
+        parent::__construct('Ngramx CLI', '2.66.0');
 
         // Simple dependency injection
         $configValidator = new ConfigValidator();

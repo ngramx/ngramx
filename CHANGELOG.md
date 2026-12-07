@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [2.66.0](https://github.com/ngramx/ngramx/compare/v2.65.0...v2.66.0) (2026-12-07)
+
+
+### Features
+
+* update the Gigabyte Harness from ngramx update (GIG-4929) ([7890886](https://github.com/ngramx/ngramx/commit/789088629332a6b01c61cff6c50a0e2cb8673267))
+
 # [2.65.0](https://github.com/ngramx/ngramx/compare/v2.64.1...v2.65.0) (2026-12-07)
 
 
