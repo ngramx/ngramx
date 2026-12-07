@@ -1,0 +1,45 @@
+{
+  "title": "GIG-4885: Add Dev Environment Opt-Out For Projects Without One",
+  "description": "Adds a top-level `dev_environment: false` option to ngramx.yml for projects with no Docker stack. `ngramx up`/`down` become no-ops and `ngramx worktree` creates and removes worktrees without touching Docker.",
+  "pr_url": "",
+  "linear_url": "https://linear.app/gigabyte/issue/GIG-4885/add-ngramx-config-option-to-skip-dev-environment-provisioning",
+  "test_urls": [],
+  "test_plan": [
+    {
+      "description": "ngramx up and shell decline cleanly in a project with no dev environment",
+      "status": "active",
+      "steps": [
+        "In a git repo, create ngramx.yml containing only: version: \"1.0\" and dev_environment: false",
+        "Run `ngramx up` and confirm it prints the 'no dev environment' notice and exits 0 without starting Docker",
+        "Run `ngramx shell` and confirm it prints the same notice and exits 1"
+      ]
+    },
+    {
+      "description": "Worktrees are created and removed without Docker",
+      "status": "active",
+      "steps": [
+        "In the same repo (with an origin remote), run `ngramx worktree 77`",
+        "Confirm the output says 'creating the worktree only' and .ngramx/worktrees/gig-77-<repo> exists",
+        "Run `ngramx worktree --cleanup gig-77` and confirm the worktree directory is removed"
+      ]
+    },
+    {
+      "description": "Config validation and unchanged default behaviour",
+      "status": "active",
+      "steps": [
+        "Add a docker: section next to dev_environment: false and confirm ngramx reports it cannot be set",
+        "Set dev_environment: \"no\" and confirm it reports dev_environment must be a boolean",
+        "In a normal project (no dev_environment key) confirm `ngramx up` still starts the stack"
+      ]
+    },
+    {
+      "description": "Gigabyte harness opens no-environment worktrees without the app shell pane",
+      "status": "active",
+      "steps": [
+        "Open a project with dev_environment: false from the harness picker",
+        "Activate one of its worktree tabs and confirm it has only the agent and local panes",
+        "Open a normal project's worktree tab and confirm the `ngramx shell` pane is still present"
+      ]
+    }
+  ]
+}
