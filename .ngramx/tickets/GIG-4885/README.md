@@ -15,3 +15,4 @@ Add a top-level `dev_environment: false` option to `ngramx.yml` for projects tha
 - `ngramx up`/`down` print a notice and exit 0; shell, logs, rebuild, show-url, secure and `review` (without `--worktree`) print it and exit 1.
 - `ngramx worktree` still works: it creates the git worktree and runs the editor/`onWorktreeCreate` hooks, but skips Docker, ports, URLs and `.env`. `--cleanup` removes the checkout without any Docker steps.
 - Harness (separate repo, gigabyte-harness): `no_dev_env` helper; worktree tabs of such projects use the general layout (agent + local shell, no `ngramx shell` pane). "+ new worktree" is unchanged.
+- README: documented `dev_environment: false` (Configuration section and `ngramx worktree`).

@@ -368,6 +368,8 @@ This command:
 
 - `--all` — With `--cleanup`, target every worktree without asking. This is how a script says "remove them all" out loud; `ngramx worktree --cleanup -n` (`--no-interaction`) does the same for existing automation.
 
+**Projects with no dev environment.** When `ngramx.yml` sets `dev_environment: false` (see [Configuration](#basic-structure)), `ngramx worktree` creates the git worktree only: no Docker, ports, URLs or `.env` seeding. The editor and `onWorktreeCreate` hooks still run, and `--cleanup` just removes the checkout.
+
 When you're done, run `ngramx worktree <ticket> --cleanup` (or `ngramx review <ticket> --cleanup`) to tear down the worktree environment.
 
 ### Event hooks
@@ -1282,6 +1284,17 @@ commands:       # Optional: Custom commands
     command: "php artisan test"
     description: "Run test suite"
 ```
+
+### Projects without a dev environment
+
+Tooling that has no Docker stack of its own (for example the orchestrator itself) can opt out:
+
+```yaml
+version: "1.0"
+dev_environment: false   # Optional, default true
+```
+
+With `dev_environment: false` the `docker`, `setup` and `commands` sections must be omitted. `ngramx up` and `ngramx down` print a notice and exit 0; `shell`, `logs`, `rebuild`, `show-url`, `secure` and `review` (without `--worktree`) print it and exit 1. `ngramx worktree` still creates and removes worktrees, without any environment. The Gigabyte harness opens such worktrees with an agent and a local shell, and no `ngramx shell` pane.
 
 ### Command Properties
 
