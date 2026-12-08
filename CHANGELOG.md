@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [2.67.0](https://github.com/ngramx/ngramx/compare/v2.66.2...v2.67.0) (2026-12-08)
+
+
+### Features
+
+* use an existing branch when ngramx worktree is given its exact name (GIG-4965) ([2f4d487](https://github.com/ngramx/ngramx/commit/2f4d487ef52469d95e64b5960bbdab79edb4cad7))
+
 ## [2.66.2](https://github.com/ngramx/ngramx/compare/v2.66.1...v2.66.2) (2026-12-07)
 
 
