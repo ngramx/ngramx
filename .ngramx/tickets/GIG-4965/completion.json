@@ -1,7 +1,7 @@
 {
   "title": "GIG-4965: Ngramx Worktree Use An Existing Branch When Given Its Exact Name",
   "description": "`ngramx worktree <name>` now uses an existing local or origin branch when the argument is exactly its name, as if `--branch=<name>` had been passed. Ticket-style arguments behave as before.",
-  "pr_url": "",
+  "pr_url": "https://github.com/ngramx/ngramx/pull/81",
   "linear_url": "https://linear.app/gigabyte/issue/GIG-4965/ngramx-worktree-use-an-existing-branch-when-given-its-exact-name-eg",
   "test_urls": [],
   "test_plan": [
