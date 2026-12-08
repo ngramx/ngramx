@@ -1,0 +1,26 @@
+{
+  "title": "GIG-4965: Ngramx Worktree Use An Existing Branch When Given Its Exact Name",
+  "description": "`ngramx worktree <name>` now uses an existing local or origin branch when the argument is exactly its name, as if `--branch=<name>` had been passed. Ticket-style arguments behave as before.",
+  "pr_url": "",
+  "linear_url": "https://linear.app/gigabyte/issue/GIG-4965/ngramx-worktree-use-an-existing-branch-when-given-its-exact-name-eg",
+  "test_urls": [],
+  "test_plan": [
+    {
+      "description": "Exact branch name reuses the existing branch",
+      "status": "active",
+      "steps": [
+        "In a project with a pushed branch such as feat/example, run `ngramx worktree feat/example`",
+        "Verify the output says \"Using the requested branch 'feat/example'\" and no \"No existing branches found\" message",
+        "Verify the worktree folder is feat-example-<repo> and it has the branch's commits"
+      ]
+    },
+    {
+      "description": "Ticket-style arguments are unchanged",
+      "status": "active",
+      "steps": [
+        "Run `ngramx worktree gig-9999` for a ticket with no branch and verify a new branch gig-9999 is created",
+        "Run `ngramx worktree <number>` for a ticket with an existing branch and verify that branch is found by the ticket search"
+      ]
+    }
+  ]
+}
