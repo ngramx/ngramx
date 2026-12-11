@@ -7,6 +7,7 @@ namespace Ngramx\Command;
 use Exception;
 use Ngramx\Config\Exception\ConfigException;
 use Ngramx\Config\Schema\NgramxConfig;
+use Ngramx\LinearState\WorktreeMode;
 use Ngramx\Output\EnvironmentOverviewRenderer;
 use Ngramx\Output\OutputFormatter;
 use Ngramx\Worktree\WorktreeAdopter;
@@ -48,6 +49,11 @@ class WorktreeCommand extends ReviewCommand
             ->addOption('no-host-mapping', null, InputOption::VALUE_NONE, 'Do not expose container ports to the host. Use on shared or headless machines where host ports may already be taken; reach the app over the Docker network instead.')
             ->addOption('anon', null, InputOption::VALUE_NONE, 'Connect to the shared anonymized hosted DB (postmaclone.shared) when bringing the worktree up; cleanup runs postmaclone disconnect automatically')
             ->addOption('branch', 'b', InputOption::VALUE_REQUIRED, 'Use this exact branch instead of searching for one matching the ticket. Created from origin/<integration> if it does not exist yet.');
+    }
+
+    protected function worktreeMode(): string
+    {
+        return WorktreeMode::AUTHOR;
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int

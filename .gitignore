@@ -14,6 +14,7 @@
 /.ngramx/postmaclone.lock
 /.ngramx/postmaclone.env.bak
 /.ngramx/cache/
+/.ngramx/worktree-mode
 
 # Node.js / Semantic Release
 /node_modules/

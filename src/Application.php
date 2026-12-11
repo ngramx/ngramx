@@ -17,6 +17,8 @@ use Ngramx\Command\DynamicCommand;
 use Ngramx\Command\InitCommand;
 use Ngramx\Command\InitGithubActionsCommand;
 use Ngramx\Command\InitPostmacloneWorkflowCommand;
+use Ngramx\Command\Linear\EmitCommand as LinearEmitCommand;
+use Ngramx\Command\Linear\StatusCommand as LinearStatusCommand;
 use Ngramx\Command\LogsCommand;
 use Ngramx\Command\N8n\ExportCommand;
 use Ngramx\Command\N8n\ImportCommand;
@@ -70,6 +72,7 @@ class Application extends BaseApplication
         'init', 'self-update', 'list', 'help', '_complete', 'completion', 'style-demo',
         'up', 'rebuild', 'codabyte:login',
         'claude-worktree:create', 'claude-worktree:remove',
+        'linear:emit', 'linear:status',
     ];
 
     /**
@@ -81,13 +84,14 @@ class Application extends BaseApplication
         '_complete', 'completion', 'list', 'help', 'self-update', 'style-demo', 'sync-agents',
         'postmaclone', 'codabyte:login',
         'claude-worktree:create', 'claude-worktree:remove',
+        'linear:emit', 'linear:status',
     ];
 
     /**
      * Command groups that may also be typed with a space, so `ngramx codabyte
      * login` reaches `codabyte:login`.
      */
-    private const COMMAND_GROUPS = ['codabyte', 'n8n', 'claude-worktree'];
+    private const COMMAND_GROUPS = ['codabyte', 'n8n', 'claude-worktree', 'linear'];
 
     /** @var list<string> */
     private array $configWarnings = [];
@@ -196,6 +200,8 @@ class Application extends BaseApplication
         $this->add(new CodabyteLoginCommand(new SshRunner(), ServerTargetResolver::fromEnvironment()));
         $this->add(new ClaudeWorktreeCreateCommand());
         $this->add(new ClaudeWorktreeRemoveCommand());
+        $this->add(new LinearEmitCommand());
+        $this->add(new LinearStatusCommand());
         $this->add(new InitGithubActionsCommand());
         $this->add(new InitPostmacloneWorkflowCommand());
         $this->add(new SyncAgentsCommand());

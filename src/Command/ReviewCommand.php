@@ -36,6 +36,8 @@ use Ngramx\Http\CompletionUrlRewriter;
 use Ngramx\Http\EndpointUrls;
 use Ngramx\Http\UrlPortOffset;
 use Ngramx\Laravel\LaravelService;
+use Ngramx\LinearState\EventEmitter;
+use Ngramx\LinearState\WorktreeMode;
 use Ngramx\Orchestrator\CommandOrchestrator;
 use Ngramx\Output\OutputFormatter;
 use Ngramx\Review\PostReviewEditor;
@@ -83,6 +85,7 @@ class ReviewCommand extends Command
     private readonly HookRunner $hookRunner;
     private readonly ComposeOverrideGenerator $overrideGenerator;
     private readonly StaleBindMountSweeper $staleBindMountSweeper;
+    private ?EventEmitter $linearEventEmitter = null;
 
     public function __construct(
         protected readonly ConfigLoader $configLoader,
@@ -135,6 +138,20 @@ class ReviewCommand extends Command
         $this->dockerLauncher = $dockerLauncher;
     }
 
+    public function useLinearEventEmitter(EventEmitter $emitter): void
+    {
+        $this->linearEventEmitter = $emitter;
+    }
+
+    /**
+     * Durable worktree mode written to `.ngramx/worktree-mode`.
+     * {@see WorktreeCommand} overrides this to {@see WorktreeMode::AUTHOR}.
+     */
+    protected function worktreeMode(): string
+    {
+        return WorktreeMode::REVIEW;
+    }
+
     protected function configure(): void
     {
         $this
@@ -148,7 +165,8 @@ class ReviewCommand extends Command
             ->addOption('all', null, InputOption::VALUE_NONE, 'With --cleanup: target every worktree, without asking.')
             ->addOption('cleanup', null, InputOption::VALUE_NONE, 'Stop and remove worktree(s) + parallel environments. The argument can be a ticket, a list index, a namespace, or any fragment of a worktree or branch name; ambiguous matches ask which one. With no argument you pick from a list (including "all").')
             ->addOption('no-host-mapping', null, InputOption::VALUE_NONE, 'Do not expose container ports to the host. Use on shared or headless machines where host ports may already be taken; reach the app over the Docker network instead.')
-            ->addOption('anon', null, InputOption::VALUE_NONE, 'Connect to the shared anonymized hosted DB (postmaclone.shared) when bringing the environment up; worktree cleanup runs postmaclone disconnect automatically');
+            ->addOption('anon', null, InputOption::VALUE_NONE, 'Connect to the shared anonymized hosted DB (postmaclone.shared) when bringing the environment up; worktree cleanup runs postmaclone disconnect automatically')
+            ->addOption('claim', null, InputOption::VALUE_NONE, 'Emit agent.started so an explicit re-prompt in this review checkout can take the ticket (review mode otherwise never emits work/agent events)');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -367,6 +385,16 @@ class ReviewCommand extends Command
                 return Command::FAILURE;
             }
 
+            $this->announceLinearWorkSurface(
+                $repositoryPath,
+                $ticketNumber,
+                WorktreeIdentity::deriveTicketSlug($selectedBranch, $ticketNumber),
+                $config->defaultTeam,
+                $input,
+                $formatter,
+                persistMode: false,
+            );
+
             $output->writeln('');
 
             return Command::SUCCESS;
@@ -426,6 +454,7 @@ class ReviewCommand extends Command
                 $ticketNumber,
                 $ticketSlug,
                 $folderName,
+                $config->defaultTeam,
                 $createNewBranch,
                 $popStash,
             );
@@ -957,6 +986,15 @@ class ReviewCommand extends Command
             return Command::FAILURE;
         }
 
+        $this->announceLinearWorkSurface(
+            $resolvedWorktreePath,
+            $ticketNumber,
+            $ticketSlug,
+            $config->defaultTeam,
+            $input,
+            $formatter,
+        );
+
         $output->writeln('');
 
         return Command::SUCCESS;
@@ -1019,6 +1057,7 @@ class ReviewCommand extends Command
         string $ticketNumber,
         string $ticketSlug,
         string $folderName,
+        string $defaultTeam,
         bool $createNewBranch,
         bool $popStash,
     ): int {
@@ -1068,9 +1107,111 @@ class ReviewCommand extends Command
         }
 
         $formatter->url('Worktree', $worktreePath);
+
+        $this->announceLinearWorkSurface(
+            $resolvedWorktreePath,
+            $ticketNumber,
+            $ticketSlug,
+            $defaultTeam,
+            $input,
+            $formatter,
+        );
+
         $output->writeln('');
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Persist `.ngramx/worktree-mode` (worktrees only) and emit the matching
+     * state-machine event.
+     *
+     * Author mode → `work.started`. Review mode → marker only (no work/agent
+     * emits) unless `--claim` requests `agent.started`. Never blocks the CLI.
+     *
+     * In-place review on the main checkout does not write the mode marker —
+     * that would stick `review` after the branch is left and block later
+     * author emits from the same tree.
+     */
+    protected function announceLinearWorkSurface(
+        string $checkoutPath,
+        string $ticketArgument,
+        string $ticketSlug,
+        string $defaultTeam,
+        InputInterface $input,
+        OutputFormatter $formatter,
+        bool $persistMode = true,
+    ): void {
+        $mode = $this->worktreeMode();
+
+        if ($persistMode) {
+            WorktreeMode::write($checkoutPath, $mode);
+            $this->gitExcludeManager->ensureExcluded(
+                $checkoutPath,
+                '/' . WorktreeMode::RELATIVE_PATH,
+            );
+        }
+
+        $issueKey = $this->resolveLinearIssueKey($ticketArgument, $ticketSlug, $defaultTeam);
+        if ($issueKey === null) {
+            return;
+        }
+
+        $claim = $input->hasOption('claim') && (bool) $input->getOption('claim');
+        $emitter = $this->linearEventEmitter ??= EventEmitter::createDefault();
+
+        if ($mode === WorktreeMode::AUTHOR) {
+            $result = $emitter->emit('work.started', $issueKey, [
+                'source' => 'ngramx-worktree',
+            ], [
+                'mode' => $mode,
+                'eventId' => EventEmitter::workStartedEventId($issueKey),
+            ]);
+            $this->reportLinearEmit($formatter, $result->message, $result->status);
+
+            return;
+        }
+
+        if ($claim) {
+            $result = $emitter->emit('agent.started', $issueKey, [
+                'source' => 'ngramx-review-claim',
+                'runId' => 'ngramx-claim-' . strtolower($issueKey) . '-' . bin2hex(random_bytes(4)),
+                'ttlSeconds' => 900,
+            ], [
+                'mode' => $mode,
+                'claim' => true,
+            ]);
+            $this->reportLinearEmit($formatter, $result->message, $result->status);
+        }
+    }
+
+    /**
+     * Prefer the user-supplied ticket (with default team) over a branch-derived
+     * slug so `feature/add-5132-…` does not emit as ADD-5132.
+     */
+    protected function resolveLinearIssueKey(
+        string $ticketArgument,
+        string $ticketSlug,
+        string $defaultTeam,
+    ): ?string {
+        $fromArgument = WorktreeMode::issueKeyFromSlug(
+            WorktreeIdentity::normalizeTicket($ticketArgument, $defaultTeam)
+        );
+        if ($fromArgument !== null) {
+            return $fromArgument;
+        }
+
+        return WorktreeMode::issueKeyFromSlug($ticketSlug);
+    }
+
+    private function reportLinearEmit(OutputFormatter $formatter, string $message, string $status): void
+    {
+        match ($status) {
+            'ok' => $formatter->info('Linear state: ' . $message),
+            'spooled' => $formatter->warning('Linear state: ' . $message),
+            'skipped', 'blocked' => $formatter->info('Linear state: ' . $message),
+            default => $formatter->warning('Linear state: ' . $message),
+        };
     }
 
     /**

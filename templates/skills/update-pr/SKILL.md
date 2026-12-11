@@ -17,9 +17,9 @@ When a review comment (Bugbot, Devin, human, etc.) asks you to **verify an issue
 
 If you verify it is a **non-issue**, explain why in the reply and do not change code. Do not invent unrelated commits.
 
-## 1. Verify the Linear ticket is still In Progress
+## 1. Linear status — read-only if you check
 
-Use the Linear MCP to check the ticket status. It should be **"In Progress"**. If it has been moved (e.g. back to "Scheduled" or "Backlog"), flag this to the user — something may be wrong. Do **not** change the status yourself.
+You may read the Linear ticket for context. Do **not** change its status (Linear MCP or otherwise). If status looks wrong relative to the PR, flag it to the user; the state machine owns transitions.
 
 ## 2. Update completion.json
 
@@ -115,7 +115,7 @@ Include the updated `completion.json` and `README.md` in the commit. Push to the
 
 ## Linear status — leave it alone
 
-Do **not** change the Linear issue status. The CI-driven `linear-status-sync` workflow manages status transitions.
+Do **not** change the Linear issue status. The central state machine manages transitions from PR/CI/Devin facts and local emits.
 
 ## When does this skill apply?
 

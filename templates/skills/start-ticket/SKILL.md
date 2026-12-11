@@ -59,16 +59,21 @@ Create `.ngramx/tickets/[ticket-id]/` at the repo root with:
 
 If the ticket exists in Linear, fetch the ticket data using the Linear MCP and save it as `ticket.json`. Omit for non-Linear work.
 
-## Linear status
+## Linear status — do not mutate via MCP
 
-When you begin work on a Linear ticket, move it to **"In Progress"** using the Linear MCP.
+**Never** change Linear issue status with the Linear MCP (`save_issue` state/status writes). The central state machine owns status.
 
-Do **not** change the status again when you later create or update the PR — CI-driven automation (the `linear-status-sync` workflow) moves the issue to **"In Review"** once checks pass.
+When you begin authoring work (not a passive review):
+
+- Prefer `ngramx worktree <ticket>` (writes `.ngramx/worktree-mode = author` and emits `work.started`), or
+- Run `ngramx linear emit work.started <ticket>` once from an author checkout.
+
+Soft-skips when `NGRAMX_STATE_TOKEN` is unset. Reading the ticket (fetch title/description into `ticket.json`) is fine.
 
 ## Workflow
 
-1. Fetch the ticket from Linear (if applicable) to understand requirements.
-2. Move the Linear ticket to **"In Progress"** (skip for non-Linear work).
+1. Fetch the ticket from Linear (if applicable) to understand requirements. Do **not** write status.
+2. Announce work via `ngramx worktree` / `ngramx linear emit work.started` when authoring (skip for non-Linear work).
 3. Create and checkout the branch from `origin/main` **with `--no-track`** (see Feature branch upstream above).
 4. Create the `.ngramx/tickets/[ticket-id]/` folder with `README.md` and `ticket.json`.
 5. Commit the ticket folder as the first commit on the branch.

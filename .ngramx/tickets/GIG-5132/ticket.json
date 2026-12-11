@@ -1,0 +1,13 @@
+{
+  "id": "GIG-5132",
+  "title": "Add ngramx linear emit client, worktree mode, and strip LLM status writes",
+  "url": "https://linear.app/gigabyte/issue/GIG-5132/add-ngramx-linear-emit-client-worktree-mode-and-strip-llm-status",
+  "status": "In Progress",
+  "team": "Gigabyte",
+  "project": "Linear State Machine",
+  "priority": "Medium",
+  "estimate": 4,
+  "assignee": "Wilkie Hoare",
+  "labels": ["ngramx/ngramx", "Gigabyte Software", "human-review"],
+  "milestone": "Local environments & hooks"
+}

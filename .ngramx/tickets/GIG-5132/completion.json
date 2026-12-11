@@ -1,0 +1,53 @@
+{
+  "title": "GIG-5132: Add Ngramx Linear Emit Client Worktree Mode And Strip LLM Status Writes",
+  "description": "Adds ngramx linear emit/status with offline spool, durable author/review worktree-mode gating, and skill templates that stop agents from mutating Linear status via MCP.",
+  "pr_url": "https://github.com/ngramx/ngramx/pull/82",
+  "linear_url": "https://linear.app/gigabyte/issue/GIG-5132/add-ngramx-linear-emit-client-worktree-mode-and-strip-llm-status",
+  "test_urls": [],
+  "test_plan": [
+    {
+      "description": "linear emit respects worktree mode",
+      "status": "stale",
+      "steps": [
+        "From a checkout with `.ngramx/worktree-mode` set to `review`, run `ngramx linear emit work.started GIG-5132` and confirm it reports blocked (exit 0)",
+        "Re-run with `--force` or from an `author` mode checkout and confirm it soft-skips without a token or POSTs when `NGRAMX_STATE_TOKEN` is set",
+        "Run `ngramx linear status GIG-5132` and confirm it soft-skips without a token or prints facts/history when configured"
+      ]
+    },
+    {
+      "description": "worktree vs review mode markers",
+      "status": "stale",
+      "steps": [
+        "Run `ngramx worktree <ticket>` and verify `.ngramx/worktree-mode` contains `author` and a work.started emit was attempted",
+        "Run `ngramx review <ticket>` (or `--worktree`) and verify mode is `review` with no work.started emit",
+        "Run `ngramx review <ticket> --claim` and verify an agent.started emit is attempted"
+      ]
+    },
+    {
+      "description": "Unit coverage",
+      "status": "stale",
+      "steps": [
+        "Run `php vendor/phpunit/phpunit/phpunit tests/Unit/LinearState tests/Unit/Command/Linear`",
+        "Confirm all tests pass"
+      ]
+    },
+    {
+      "description": "Review fixes: issue key, spool, mode lookup",
+      "status": "stale",
+      "steps": [
+        "Run `composer phpstan` and confirm clean",
+        "Run `php vendor/phpunit/phpunit/phpunit tests/Unit/LinearState tests/Unit/Command/Linear tests/Unit/Git/GitExcludeManagerTest.php`",
+        "From a nested subdirectory of a review-mode checkout, run `ngramx linear emit work.started GIG-5132` and confirm it still blocks",
+        "Confirm in-place `ngramx review` does not write `.ngramx/worktree-mode` on the main checkout"
+      ]
+    },
+    {
+      "description": "CI: injected home ignores XDG_CONFIG_HOME",
+      "status": "active",
+      "steps": [
+        "Confirm PHP 8.2 / 8.3 Tests workflow is green",
+        "Confirm StateConfigTest including test_injected_home_ignores_xdg_config_home passes on CI"
+      ]
+    }
+  ]
+}
