@@ -179,7 +179,7 @@ class EventEmitterTest extends TestCase
             homeDirectory: $this->home,
             envToken: 'op://Vault/item/field',
             opReader: static function (): string {
-                throw new \RuntimeException('op unavailable');
+                throw new \RuntimeException('op unavailable for test');
             },
         );
         $spool = new EventSpool($this->home . '/.cache/ngramx/linear-events.jsonl');

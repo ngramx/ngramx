@@ -85,13 +85,44 @@ class StateConfigTest extends TestCase
             homeDirectory: $this->home,
             envToken: 'op://Vault/item/credential',
             opReader: static function (): string {
-                throw new \RuntimeException('boom');
+                throw new \RuntimeException('op unavailable');
             },
         );
 
         $resolved = $config->resolveToken();
         $this->assertSame(TokenResolution::FAILED, $resolved->status);
         $this->assertNull($config->token());
+    }
+
+    public function test_injected_home_ignores_xdg_config_home(): void
+    {
+        $previous = getenv('XDG_CONFIG_HOME');
+        putenv('XDG_CONFIG_HOME=' . sys_get_temp_dir() . '/other-xdg-' . uniqid('', true));
+
+        try {
+            file_put_contents(
+                $this->home . '/.config/ngramx/config.json',
+                json_encode(['stateToken' => 'from-injected-home'])
+            );
+
+            $config = new StateConfig(
+                homeDirectory: $this->home,
+                envToken: '',
+                envUrl: '',
+            );
+
+            $this->assertSame('from-injected-home', $config->token());
+            $this->assertSame(
+                $this->home . '/.config/ngramx/config.json',
+                $config->userConfigPath()
+            );
+        } finally {
+            if ($previous === false) {
+                putenv('XDG_CONFIG_HOME');
+            } else {
+                putenv('XDG_CONFIG_HOME=' . $previous);
+            }
+        }
     }
 
     public function test_history_url_strips_events_suffix(): void

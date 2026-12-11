@@ -145,9 +145,13 @@ final class StateConfig
             return null;
         }
 
-        $xdg = getenv('XDG_CONFIG_HOME');
-        if (is_string($xdg) && $xdg !== '') {
-            return rtrim($xdg, '/\\') . '/ngramx/config.json';
+        // When a home directory is injected (tests), stay under that tree and
+        // ignore XDG_* so CI's XDG_CONFIG_HOME cannot leak into fixtures.
+        if ($this->homeDirectory === null || $this->homeDirectory === '') {
+            $xdg = getenv('XDG_CONFIG_HOME');
+            if (is_string($xdg) && $xdg !== '') {
+                return rtrim($xdg, '/\\') . '/ngramx/config.json';
+            }
         }
 
         return rtrim($home, '/\\') . '/.config/ngramx/config.json';
@@ -155,9 +159,11 @@ final class StateConfig
 
     public function cacheDirectory(): string
     {
-        $xdg = getenv('XDG_CACHE_HOME');
-        if (is_string($xdg) && $xdg !== '') {
-            return rtrim($xdg, '/\\') . '/ngramx';
+        if ($this->homeDirectory === null || $this->homeDirectory === '') {
+            $xdg = getenv('XDG_CACHE_HOME');
+            if (is_string($xdg) && $xdg !== '') {
+                return rtrim($xdg, '/\\') . '/ngramx';
+            }
         }
 
         $home = $this->resolveHome() ?? sys_get_temp_dir();
