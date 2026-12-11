@@ -1,7 +1,7 @@
 {
   "title": "GIG-5132: Add Ngramx Linear Emit Client Worktree Mode And Strip LLM Status Writes",
   "description": "Adds ngramx linear emit/status with offline spool, durable author/review worktree-mode gating, and skill templates that stop agents from mutating Linear status via MCP.",
-  "pr_url": "",
+  "pr_url": "https://github.com/ngramx/ngramx/pull/82",
   "linear_url": "https://linear.app/gigabyte/issue/GIG-5132/add-ngramx-linear-emit-client-worktree-mode-and-strip-llm-status",
   "test_urls": [],
   "test_plan": [
