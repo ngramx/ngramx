@@ -22,3 +22,4 @@ Thin local client for the central Linear state machine (plan §5.3 + Phase 4): `
 - `ngramx worktree` writes `.ngramx/worktree-mode=author` and emits `work.started`; `ngramx review` writes `review` and only emits `agent.started` with `--claim`.
 - Stripped Linear MCP status writes from `templates/skills/{start-ticket,ticket-conventions,create-pr,update-pr}`.
 - Unit tests for mode gating, spool flush/dedupe, config resolution, and emit CLI.
+- Review/CI fixes: prefer normalized ticket arg for issue keys; keep 401/403/408 in spool; spool on failed op:// (2s fast `op read`); drain+lock spool; walk up for worktree-mode; exclude via linked-worktree common git dir; skip persisting review mode on in-place main checkout; PHPStan `json_encode` casts in tests.

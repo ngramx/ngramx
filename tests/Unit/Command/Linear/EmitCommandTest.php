@@ -59,6 +59,24 @@ class EmitCommandTest extends TestCase
         $this->assertStringContainsString('review mode', $tester->getDisplay());
     }
 
+    public function test_subdirectory_cwd_still_honours_review_mode(): void
+    {
+        WorktreeMode::write($this->cwd, WorktreeMode::REVIEW);
+        $nested = $this->cwd . '/src/App';
+        mkdir($nested, 0755, true);
+        $emitter = $this->emitter([new Response(200, [], '{"ok":true}')]);
+        $tester = new CommandTester(new EmitCommand($emitter));
+
+        $code = $tester->execute([
+            'event' => 'work.started',
+            'ticket' => 'GIG-5132',
+            '--cwd' => $nested,
+        ]);
+
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('review mode', $tester->getDisplay());
+    }
+
     public function test_author_cwd_emits_successfully(): void
     {
         WorktreeMode::write($this->cwd, WorktreeMode::AUTHOR);

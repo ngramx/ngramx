@@ -46,7 +46,7 @@ class EventEmitterTest extends TestCase
     public function test_review_mode_allows_agent_started_with_claim(): void
     {
         $emitter = $this->emitterWithResponses([
-            new Response(200, [], json_encode(['ok' => true, 'duplicate' => false])),
+            new Response(200, [], (string) json_encode(['ok' => true, 'duplicate' => false])),
         ]);
 
         $result = $emitter->emit('agent.started', 'GIG-5132', [
@@ -64,7 +64,7 @@ class EventEmitterTest extends TestCase
     public function test_author_mode_emits_work_started(): void
     {
         $emitter = $this->emitterWithResponses([
-            new Response(200, [], json_encode(['ok' => true, 'duplicate' => false])),
+            new Response(200, [], (string) json_encode(['ok' => true, 'duplicate' => false])),
         ]);
 
         $result = $emitter->emit('work.started', 'gig-5132', [], [
@@ -95,8 +95,8 @@ class EventEmitterTest extends TestCase
     {
         $mock = new MockHandler([
             new Response(503, [], '{"error":"unavailable"}'),
-            new Response(200, [], json_encode(['ok' => true])),
-            new Response(200, [], json_encode(['ok' => true])),
+            new Response(200, [], (string) json_encode(['ok' => true])),
+            new Response(200, [], (string) json_encode(['ok' => true])),
         ]);
         $client = new Client(['handler' => HandlerStack::create($mock)]);
         $config = new StateConfig(
@@ -144,6 +144,53 @@ class EventEmitterTest extends TestCase
         $emitter->emit('work.started', 'GIG-7', [], $opts);
         $emitter->emit('work.started', 'GIG-7', [], $opts);
 
+        $this->assertCount(1, $spool->all());
+    }
+
+    public function test_auth_errors_keep_spooled_events(): void
+    {
+        $mock = new MockHandler([
+            new Response(401, [], '{"error":"unauthorized"}'),
+        ]);
+        $client = new Client(['handler' => HandlerStack::create($mock)]);
+        $config = new StateConfig(
+            homeDirectory: $this->home,
+            envToken: 'test-token',
+        );
+        $spool = new EventSpool($this->home . '/.cache/ngramx/linear-events.jsonl');
+        $spool->enqueue([
+            'eventId' => 'ngramx:work.started:GIG-8',
+            'eventType' => 'work.started',
+            'issueKey' => 'GIG-8',
+            'occurredAt' => '2026-12-11T00:00:00Z',
+            'payload' => [],
+        ]);
+        $emitter = new EventEmitter($config, new StateClient($config, $client), $spool);
+
+        $this->assertSame(0, $emitter->flushSpool());
+        $this->assertCount(1, $spool->all());
+        $this->assertFalse(EventEmitter::shouldDropFromSpool(401));
+        $this->assertTrue(EventEmitter::shouldDropFromSpool(400));
+    }
+
+    public function test_failed_op_token_spools_instead_of_skipping(): void
+    {
+        $config = new StateConfig(
+            homeDirectory: $this->home,
+            envToken: 'op://Vault/item/field',
+            opReader: static function (): string {
+                throw new \RuntimeException('op unavailable');
+            },
+        );
+        $spool = new EventSpool($this->home . '/.cache/ngramx/linear-events.jsonl');
+        $emitter = new EventEmitter($config, new StateClient($config), $spool);
+
+        $result = $emitter->emit('work.started', 'GIG-11', [], [
+            'mode' => WorktreeMode::AUTHOR,
+            'eventId' => 'ngramx:work.started:GIG-11',
+        ]);
+
+        $this->assertSame('spooled', $result->status);
         $this->assertCount(1, $spool->all());
     }
 

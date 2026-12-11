@@ -42,6 +42,15 @@ class WorktreeModeTest extends TestCase
         $this->assertNull(WorktreeMode::issueKeyFromSlug('feat/no-ticket'));
     }
 
+    public function test_read_walking_up_finds_mode_from_subdirectory(): void
+    {
+        WorktreeMode::write($this->tmpDir, WorktreeMode::REVIEW);
+        $nested = $this->tmpDir . '/app/src';
+        mkdir($nested, 0755, true);
+
+        $this->assertSame(WorktreeMode::REVIEW, WorktreeMode::readWalkingUp($nested));
+    }
+
     private function removeDirectory(string $path): void
     {
         if (!is_dir($path)) {

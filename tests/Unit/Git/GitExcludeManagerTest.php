@@ -93,6 +93,25 @@ class GitExcludeManagerTest extends TestCase
         $this->assertStringContainsString('/.cursorignore', (string) file_get_contents($exclude));
     }
 
+    public function test_it_excludes_via_linked_worktree_git_file(): void
+    {
+        $common = $this->tmpDir . '/.git';
+        $admin = $common . '/worktrees/feature';
+        mkdir($admin, 0755, true);
+        file_put_contents($admin . '/commondir', '../..');
+
+        $worktree = $this->tmpDir . '/wt';
+        mkdir($worktree, 0755, true);
+        file_put_contents($worktree . '/.git', 'gitdir: ' . $admin . "\n");
+
+        $manager = new GitExcludeManager();
+        $manager->ensureExcluded($worktree, '/.ngramx/worktree-mode');
+
+        $exclude = $common . '/info/exclude';
+        $this->assertFileExists($exclude);
+        $this->assertStringContainsString('/.ngramx/worktree-mode', (string) file_get_contents($exclude));
+    }
+
     private function removeDirectory(string $dir): void
     {
         if (!is_dir($dir)) {

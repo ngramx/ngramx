@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ngramx\Tests\Unit\LinearState;
 
 use Ngramx\LinearState\StateConfig;
+use Ngramx\LinearState\TokenResolution;
 use PHPUnit\Framework\TestCase;
 
 class StateConfigTest extends TestCase
@@ -75,6 +76,22 @@ class StateConfigTest extends TestCase
         );
 
         $this->assertSame('resolved-op://Vault/item/credential', $config->token());
+        $this->assertTrue($config->resolveToken()->isOk());
+    }
+
+    public function test_failed_op_resolve_is_distinct_from_unset(): void
+    {
+        $config = new StateConfig(
+            homeDirectory: $this->home,
+            envToken: 'op://Vault/item/credential',
+            opReader: static function (): string {
+                throw new \RuntimeException('boom');
+            },
+        );
+
+        $resolved = $config->resolveToken();
+        $this->assertSame(TokenResolution::FAILED, $resolved->status);
+        $this->assertNull($config->token());
     }
 
     public function test_history_url_strips_events_suffix(): void

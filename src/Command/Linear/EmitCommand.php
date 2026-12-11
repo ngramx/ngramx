@@ -70,7 +70,7 @@ HELP)
         $cwd = is_string($cwdOption) && trim($cwdOption) !== ''
             ? trim($cwdOption)
             : (getcwd() ?: '.');
-        $mode = WorktreeMode::read($cwd);
+        $mode = WorktreeMode::readWalkingUp($cwd);
 
         $payload = [
             'source' => $this->stringOption($input, 'source') ?? 'ngramx',

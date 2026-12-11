@@ -8,7 +8,8 @@ namespace Ngramx\LinearState;
  * Append-only JSONL spool for Linear state events that failed to POST
  * (offline / laptop sleep). Flush rewrites the file with only still-pending rows.
  *
- * Dedupes by `eventId` so retries do not storm the server.
+ * Dedupes by `eventId` so retries do not storm the server. All mutations take
+ * an exclusive lock so concurrent emit/flush cannot erase each other's rows.
  */
 final class EventSpool
 {
@@ -32,12 +33,89 @@ final class EventSpool
      */
     public function enqueue(array $event): bool
     {
+        return (bool) $this->withLock(function () use ($event): bool {
+            return $this->enqueueUnlocked($event);
+        });
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function all(): array
+    {
+        return $this->withLock(function (): array {
+            return $this->readAllUnlocked();
+        });
+    }
+
+    /**
+     * Atomically read and clear the spool (for flush-outside-lock posting).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function drain(): array
+    {
+        return $this->withLock(function (): array {
+            $pending = $this->readAllUnlocked();
+            $this->replaceUnlocked([]);
+
+            return $pending;
+        });
+    }
+
+    /**
+     * Replace the spool with $remaining (empty list deletes the file).
+     *
+     * @param list<array<string, mixed>> $remaining
+     */
+    public function replace(array $remaining): bool
+    {
+        return (bool) $this->withLock(function () use ($remaining): bool {
+            return $this->replaceUnlocked($remaining);
+        });
+    }
+
+    /**
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
+     */
+    public function withLock(callable $callback): mixed
+    {
+        $dir = dirname($this->path);
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+            return $callback();
+        }
+
+        $lockPath = $this->path . '.lock';
+        $handle = @fopen($lockPath, 'c+');
+        if ($handle === false) {
+            return $callback();
+        }
+
+        try {
+            flock($handle, LOCK_EX);
+
+            return $callback();
+        } finally {
+            flock($handle, LOCK_UN);
+            fclose($handle);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $event
+     */
+    private function enqueueUnlocked(array $event): bool
+    {
         $eventId = isset($event['eventId']) && is_string($event['eventId']) ? $event['eventId'] : '';
         if ($eventId === '') {
             return false;
         }
 
-        foreach ($this->all() as $existing) {
+        foreach ($this->readAllUnlocked() as $existing) {
             if (($existing['eventId'] ?? null) === $eventId) {
                 return true;
             }
@@ -59,7 +137,7 @@ final class EventSpool
     /**
      * @return list<array<string, mixed>>
      */
-    public function all(): array
+    private function readAllUnlocked(): array
     {
         if (!is_file($this->path)) {
             return [];
@@ -92,11 +170,9 @@ final class EventSpool
     }
 
     /**
-     * Replace the spool with $remaining (empty list deletes the file).
-     *
      * @param list<array<string, mixed>> $remaining
      */
-    public function replace(array $remaining): bool
+    private function replaceUnlocked(array $remaining): bool
     {
         if ($remaining === []) {
             if (is_file($this->path)) {

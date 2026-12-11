@@ -88,32 +88,46 @@ final class EventEmitter
             $this->flushSpool();
         }
 
-        $token = $this->config->token();
-        if ($token === null || $token === '') {
+        $event = $this->buildEvent($eventType, $issueKey, $payload, $options);
+        $token = $this->config->resolveToken();
+
+        if ($token->status === TokenResolution::UNSET) {
             return EmitResult::skipped('NGRAMX_STATE_TOKEN unset; skipping state-machine emit');
         }
 
-        $event = $this->buildEvent($eventType, $issueKey, $payload, $options);
+        if ($token->status === TokenResolution::FAILED) {
+            if ($this->spool->enqueue($event)) {
+                return EmitResult::spooled(sprintf(
+                    'Queued %s for %s (token resolve failed; will flush when available)',
+                    $eventType,
+                    $issueKey,
+                ));
+            }
+
+            return EmitResult::failed('token resolve failed and spool write failed');
+        }
 
         return $this->postOrSpool($event);
     }
 
     /**
      * Flush pending spool entries. Returns how many were delivered.
+     *
+     * Drains under lock, POSTs outside the lock, then re-enqueues failures so a
+     * concurrent emit cannot erase newly queued rows.
      */
     public function flushSpool(): int
     {
-        $pending = $this->spool->all();
+        $token = $this->config->resolveToken();
+        if (!$token->isOk()) {
+            return 0;
+        }
+
+        $pending = $this->spool->drain();
         if ($pending === []) {
             return 0;
         }
 
-        $token = $this->config->token();
-        if ($token === null || $token === '') {
-            return 0;
-        }
-
-        $remaining = [];
         $delivered = 0;
 
         foreach ($pending as $event) {
@@ -123,16 +137,12 @@ final class EventEmitter
                 continue;
             }
 
-            // Keep for later — network / 5xx. Drop permanent 4xx (except 429).
-            $status = $result['status'];
-            if ($status >= 400 && $status < 500 && $status !== 429) {
+            if ($this->shouldDropFromSpool($result['status'])) {
                 continue;
             }
 
-            $remaining[] = $event;
+            $this->spool->enqueue($event);
         }
-
-        $this->spool->replace($remaining);
 
         return $delivered;
     }
@@ -143,6 +153,23 @@ final class EventEmitter
     public static function workStartedEventId(string $issueKey): string
     {
         return 'ngramx:work.started:' . strtoupper($issueKey);
+    }
+
+    /**
+     * Drop only permanent client errors. Keep auth / timeout / rate-limit rows
+     * so a recovered token or network can flush them later.
+     */
+    public static function shouldDropFromSpool(int $status): bool
+    {
+        if ($status <= 0 || $status >= 500) {
+            return false;
+        }
+
+        if (in_array($status, [401, 403, 408, 429], true)) {
+            return false;
+        }
+
+        return $status >= 400;
     }
 
     /**

@@ -58,6 +58,36 @@ final class WorktreeMode
         return self::normalize(trim($raw));
     }
 
+    /**
+     * Walk up from $start looking for `.ngramx/worktree-mode`, stopping at the
+     * VCS root so subdirectory emits still honour review gating.
+     */
+    public static function readWalkingUp(string $start): ?string
+    {
+        $dir = realpath($start);
+        if ($dir === false) {
+            $dir = rtrim($start, '/\\');
+        }
+
+        while (true) {
+            $mode = self::read($dir);
+            if ($mode !== null) {
+                return $mode;
+            }
+
+            if (is_dir($dir . DIRECTORY_SEPARATOR . '.git') || is_file($dir . DIRECTORY_SEPARATOR . '.git')) {
+                return null;
+            }
+
+            $parent = dirname($dir);
+            if ($parent === $dir) {
+                return null;
+            }
+
+            $dir = $parent;
+        }
+    }
+
     public static function normalize(string $mode): ?string
     {
         $mode = strtolower(trim($mode));

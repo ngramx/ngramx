@@ -4,21 +4,25 @@ declare(strict_types=1);
 
 namespace Ngramx\LinearState;
 
-use Ngramx\Postmaclone\Backup\OpSecretReader;
+use Symfony\Component\Process\Process;
 use Throwable;
 
 /**
  * Resolves Linear state-machine URL / token / workspace id for local emits.
  *
  * Precedence for the token: `NGRAMX_STATE_TOKEN` env → `~/.config/ngramx/config.json`
- * → `op://` via {@see OpSecretReader} when the config value is an op reference.
+ * → `op://` via a fast (≤2s) `op read` (never the 60s OpSecretReader path).
  */
 final class StateConfig
 {
     public const DEFAULT_URL = 'https://cortex.coder.gigabyte.software/api/linear-state/events';
 
+    private const OP_READ_TIMEOUT_SECONDS = 2.0;
+
     /** @var (callable(string): string)|null */
     private $opReader;
+
+    private ?TokenResolution $cachedToken = null;
 
     /**
      * @param (callable(string): string)|null $opReader
@@ -61,21 +65,38 @@ final class StateConfig
     }
 
     /**
-     * Bearer token, or null when unset (callers soft-skip).
+     * Bearer token when resolution succeeded; null for unset or failed resolve.
+     * Prefer {@see resolveToken()} when callers must distinguish those cases.
      */
     public function token(): ?string
     {
+        $resolved = $this->resolveToken();
+
+        return $resolved->isOk() ? $resolved->token : null;
+    }
+
+    /**
+     * Distinguish unset token (rollout soft-skip) from a failed op:// lookup
+     * (spool and retry later). Cached for the lifetime of this config instance
+     * so flush + post do not re-prompt `op`.
+     */
+    public function resolveToken(): TokenResolution
+    {
+        if ($this->cachedToken !== null) {
+            return $this->cachedToken;
+        }
+
         $fromEnv = $this->envOrGetenv($this->envToken, 'NGRAMX_STATE_TOKEN');
         if ($fromEnv !== null && $fromEnv !== '') {
-            return $this->resolveSecret($fromEnv);
+            return $this->cachedToken = $this->resolveSecretValue($fromEnv);
         }
 
         $fromFile = $this->configValue('stateToken') ?? $this->configValue('NGRAMX_STATE_TOKEN');
         if (is_string($fromFile) && $fromFile !== '') {
-            return $this->resolveSecret($fromFile);
+            return $this->cachedToken = $this->resolveSecretValue($fromFile);
         }
 
-        return null;
+        return $this->cachedToken = TokenResolution::unset();
     }
 
     public function workspaceId(): ?string
@@ -151,21 +172,41 @@ final class StateConfig
         return $config[$key] ?? null;
     }
 
-    private function resolveSecret(string $value): ?string
+    private function resolveSecretValue(string $value): TokenResolution
     {
         if (!str_starts_with($value, 'op://')) {
-            return $value;
+            return TokenResolution::ok($value);
         }
 
         try {
-            $reader = $this->opReader ?? static fn (string $ref): string => (new OpSecretReader())->read($ref);
-
+            $reader = $this->opReader ?? $this->fastOpRead(...);
             $resolved = $reader($value);
 
-            return $resolved !== '' ? $resolved : null;
+            return $resolved !== '' ? TokenResolution::ok($resolved) : TokenResolution::failed();
         } catch (Throwable) {
-            return null;
+            return TokenResolution::failed();
         }
+    }
+
+    /**
+     * Fast-fail op read so hooks never wait on interactive unlock / 60s timeouts.
+     */
+    private function fastOpRead(string $reference): string
+    {
+        $process = new Process(['op', 'read', $reference]);
+        $process->setTimeout(self::OP_READ_TIMEOUT_SECONDS);
+        $process->run();
+
+        if (!$process->isSuccessful()) {
+            throw new \RuntimeException('op read failed');
+        }
+
+        $value = trim($process->getOutput());
+        if ($value === '') {
+            throw new \RuntimeException('op read returned empty');
+        }
+
+        return $value;
     }
 
     private function envOrGetenv(?string $injected, string $name): ?string

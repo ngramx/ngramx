@@ -7,7 +7,7 @@
   "test_plan": [
     {
       "description": "linear emit respects worktree mode",
-      "status": "active",
+      "status": "stale",
       "steps": [
         "From a checkout with `.ngramx/worktree-mode` set to `review`, run `ngramx linear emit work.started GIG-5132` and confirm it reports blocked (exit 0)",
         "Re-run with `--force` or from an `author` mode checkout and confirm it soft-skips without a token or POSTs when `NGRAMX_STATE_TOKEN` is set",
@@ -16,7 +16,7 @@
     },
     {
       "description": "worktree vs review mode markers",
-      "status": "active",
+      "status": "stale",
       "steps": [
         "Run `ngramx worktree <ticket>` and verify `.ngramx/worktree-mode` contains `author` and a work.started emit was attempted",
         "Run `ngramx review <ticket>` (or `--worktree`) and verify mode is `review` with no work.started emit",
@@ -25,10 +25,20 @@
     },
     {
       "description": "Unit coverage",
-      "status": "active",
+      "status": "stale",
       "steps": [
         "Run `php vendor/phpunit/phpunit/phpunit tests/Unit/LinearState tests/Unit/Command/Linear`",
         "Confirm all tests pass"
+      ]
+    },
+    {
+      "description": "Review fixes: issue key, spool, mode lookup",
+      "status": "active",
+      "steps": [
+        "Run `composer phpstan` and confirm clean",
+        "Run `php vendor/phpunit/phpunit/phpunit tests/Unit/LinearState tests/Unit/Command/Linear tests/Unit/Git/GitExcludeManagerTest.php`",
+        "From a nested subdirectory of a review-mode checkout, run `ngramx linear emit work.started GIG-5132` and confirm it still blocks",
+        "Confirm in-place `ngramx review` does not write `.ngramx/worktree-mode` on the main checkout"
       ]
     }
   ]

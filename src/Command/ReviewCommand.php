@@ -387,9 +387,12 @@ class ReviewCommand extends Command
 
             $this->announceLinearWorkSurface(
                 $repositoryPath,
+                $ticketNumber,
                 WorktreeIdentity::deriveTicketSlug($selectedBranch, $ticketNumber),
+                $config->defaultTeam,
                 $input,
                 $formatter,
+                persistMode: false,
             );
 
             $output->writeln('');
@@ -451,6 +454,7 @@ class ReviewCommand extends Command
                 $ticketNumber,
                 $ticketSlug,
                 $folderName,
+                $config->defaultTeam,
                 $createNewBranch,
                 $popStash,
             );
@@ -982,7 +986,14 @@ class ReviewCommand extends Command
             return Command::FAILURE;
         }
 
-        $this->announceLinearWorkSurface($resolvedWorktreePath, $ticketSlug, $input, $formatter);
+        $this->announceLinearWorkSurface(
+            $resolvedWorktreePath,
+            $ticketNumber,
+            $ticketSlug,
+            $config->defaultTeam,
+            $input,
+            $formatter,
+        );
 
         $output->writeln('');
 
@@ -1046,6 +1057,7 @@ class ReviewCommand extends Command
         string $ticketNumber,
         string $ticketSlug,
         string $folderName,
+        string $defaultTeam,
         bool $createNewBranch,
         bool $popStash,
     ): int {
@@ -1096,7 +1108,14 @@ class ReviewCommand extends Command
 
         $formatter->url('Worktree', $worktreePath);
 
-        $this->announceLinearWorkSurface($resolvedWorktreePath, $ticketSlug, $input, $formatter);
+        $this->announceLinearWorkSurface(
+            $resolvedWorktreePath,
+            $ticketNumber,
+            $ticketSlug,
+            $defaultTeam,
+            $input,
+            $formatter,
+        );
 
         $output->writeln('');
 
@@ -1104,25 +1123,36 @@ class ReviewCommand extends Command
     }
 
     /**
-     * Persist `.ngramx/worktree-mode` and emit the matching state-machine event.
+     * Persist `.ngramx/worktree-mode` (worktrees only) and emit the matching
+     * state-machine event.
      *
      * Author mode → `work.started`. Review mode → marker only (no work/agent
      * emits) unless `--claim` requests `agent.started`. Never blocks the CLI.
+     *
+     * In-place review on the main checkout does not write the mode marker —
+     * that would stick `review` after the branch is left and block later
+     * author emits from the same tree.
      */
     protected function announceLinearWorkSurface(
         string $checkoutPath,
+        string $ticketArgument,
         string $ticketSlug,
+        string $defaultTeam,
         InputInterface $input,
         OutputFormatter $formatter,
+        bool $persistMode = true,
     ): void {
         $mode = $this->worktreeMode();
-        WorktreeMode::write($checkoutPath, $mode);
-        $this->gitExcludeManager->ensureExcluded(
-            $checkoutPath,
-            '/' . WorktreeMode::RELATIVE_PATH,
-        );
 
-        $issueKey = WorktreeMode::issueKeyFromSlug($ticketSlug);
+        if ($persistMode) {
+            WorktreeMode::write($checkoutPath, $mode);
+            $this->gitExcludeManager->ensureExcluded(
+                $checkoutPath,
+                '/' . WorktreeMode::RELATIVE_PATH,
+            );
+        }
+
+        $issueKey = $this->resolveLinearIssueKey($ticketArgument, $ticketSlug, $defaultTeam);
         if ($issueKey === null) {
             return;
         }
@@ -1153,6 +1183,25 @@ class ReviewCommand extends Command
             ]);
             $this->reportLinearEmit($formatter, $result->message, $result->status);
         }
+    }
+
+    /**
+     * Prefer the user-supplied ticket (with default team) over a branch-derived
+     * slug so `feature/add-5132-…` does not emit as ADD-5132.
+     */
+    protected function resolveLinearIssueKey(
+        string $ticketArgument,
+        string $ticketSlug,
+        string $defaultTeam,
+    ): ?string {
+        $fromArgument = WorktreeMode::issueKeyFromSlug(
+            WorktreeIdentity::normalizeTicket($ticketArgument, $defaultTeam)
+        );
+        if ($fromArgument !== null) {
+            return $fromArgument;
+        }
+
+        return WorktreeMode::issueKeyFromSlug($ticketSlug);
     }
 
     private function reportLinearEmit(OutputFormatter $formatter, string $message, string $status): void
