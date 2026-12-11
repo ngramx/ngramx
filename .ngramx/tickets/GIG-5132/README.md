@@ -1,0 +1,20 @@
+﻿# GIG-5132: Add ngramx linear emit client, worktree mode, and strip LLM status writes
+
+## Summary
+
+Thin local client for the central Linear state machine (plan §5.3 + Phase 4): `ngramx linear emit` / `status`, durable author/review worktree mode, offline event spool, and skill templates that stop LLMs from mutating Linear status.
+
+## Requirements
+
+- `ngramx linear emit <event>` and `ngramx linear status <ticket>` POST to `NGRAMX_STATE_URL` (default `https://cortex.coder.gigabyte.software/api/linear-state/events`) with `NGRAMX_STATE_TOKEN` from env, `~/.config/ngramx/config.json`, or `op://` via `OpSecretReader`.
+- Always non-blocking / fast-fail (~2s), safe to detach from hooks so git/Claude/harness UX never waits on the network.
+- Local spool at `~/.cache/ngramx/linear-events.jsonl` that flushes pending events on the next invocation (event_id / dedupe friendly; no duplicate storms).
+- Worktree mode marker on disk:
+  - `ngramx worktree <ticket>` writes `.ngramx/worktree-mode = author` and emits `work.started`.
+  - `ngramx review <ticket>` writes `.ngramx/worktree-mode = review` and never emits `work.started` / `agent.*` unless explicit re-prompt / `--claim`.
+- Update `sync-agents` skill templates (`ngramx-start-ticket`, `ngramx-ticket-conventions`, `ngramx-create-pr`) to forbid LLMs calling Linear MCP to change ticket status.
+- Unit/integration coverage for mode gating and spool flush.
+
+## Changes
+
+- (pending)
