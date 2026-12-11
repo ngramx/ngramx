@@ -67,7 +67,7 @@ Wording, template, and copy edits stay on the normal risk scale when the sender 
 
 ## Linear status — leave it alone
 
-Do **not** change the Linear issue status when creating or updating the PR. The ticket should already be **"In Progress"** (set when work began), and the CI-driven `linear-status-sync` workflow moves it to **"In Review"** automatically once checks pass. Manually setting the status here would conflict with that automation.
+Do **not** change the Linear issue status (Linear MCP or otherwise) when creating or updating the PR. Work announcement and PR/CI/Devin facts are owned by the central state machine (`ngramx linear emit` / cortex-coder). Manual status writes fight that automation.
 
 ## Completion record
 

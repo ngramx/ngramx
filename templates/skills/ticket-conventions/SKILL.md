@@ -6,10 +6,11 @@ description: >-
 
 # Ticket and PR conventions
 
-## Linear issue status
+## Linear issue status — do not mutate via MCP
 
-- On **every prompt**, if you are working on a Linear issue, verify its status is **"In Progress"**. If it is not, move it to "In Progress" using the Linear MCP. This ensures the ticket stays visible to the team regardless of which chat session picks up the work.
-- After you **create or update a pull request**, do **not** change the Linear issue status yourself. CI-driven automation (the `linear-status-sync` workflow) moves the issue to **"In Review"** once checks pass, so manual status changes at PR time would fight that automation. Leave the status alone and let CI drive it.
+- **Never** change Linear issue status with the Linear MCP (`save_issue` state/status). The cortex-coder state machine is the only automated writer; local surfaces use `ngramx linear emit` / `ngramx worktree` / `ngramx review`.
+- Do **not** "fix" status on every prompt. Reading a ticket is fine; writing status fights the state machine and review-mode checkouts.
+- After you **create or update a pull request**, leave Linear status alone — PR/CI/Devin facts drive resting state.
 
 ## Ticket folder
 

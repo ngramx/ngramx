@@ -17,4 +17,8 @@ Thin local client for the central Linear state machine (plan §5.3 + Phase 4): `
 
 ## Changes
 
-- (pending)
+- Added `Ngramx\LinearState` client: `StateConfig`, `StateClient`, `EventSpool`, `EventEmitter`, `WorktreeMode` (token from env / `~/.config/ngramx/config.json` / `op://`, ~2s fast-fail, JSONL spool with eventId dedupe).
+- Wired `ngramx linear emit` and `ngramx linear status` (`linear` command group).
+- `ngramx worktree` writes `.ngramx/worktree-mode=author` and emits `work.started`; `ngramx review` writes `review` and only emits `agent.started` with `--claim`.
+- Stripped Linear MCP status writes from `templates/skills/{start-ticket,ticket-conventions,create-pr,update-pr}`.
+- Unit tests for mode gating, spool flush/dedupe, config resolution, and emit CLI.
