@@ -60,12 +60,28 @@ class HookCommandTest extends TestCase
         $this->assertStringContainsString('review mode', $tester->getDisplay());
     }
 
+    public function test_always_exits_zero_when_state_store_throws(): void
+    {
+        WorktreeMode::write($this->cwd, WorktreeMode::AUTHOR);
+        $blocker = $this->home . '/not-a-directory';
+        file_put_contents($blocker, 'x');
+        $store = new HookStateStore($blocker . '/hook-state.json');
+        $handler = $this->handler([new Response(200, [], '{"ok":true}')], $store);
+        $stdin = json_encode(['cwd' => $this->cwd, 'session_id' => 'cmd-throw'], JSON_THROW_ON_ERROR);
+        $tester = new CommandTester(new HookCommand($handler, $stdin));
+
+        $code = $tester->execute(['event' => 'prompt']);
+
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('soft-failed', $tester->getDisplay());
+    }
+
     /**
      * @param list<Response> $responses
      */
-    private function handler(array $responses): HookHandler
+    private function handler(array $responses, ?HookStateStore $store = null): HookHandler
     {
-        $store = new HookStateStore($this->home . '/.cache/ngramx/hook-state.json');
+        $store ??= new HookStateStore($this->home . '/.cache/ngramx/hook-state.json');
         $config = new StateConfig(homeDirectory: $this->home, envToken: 'token');
         $client = new StateClient($config, new Client([
             'handler' => HandlerStack::create(new MockHandler($responses)),

@@ -115,8 +115,10 @@ final class HookStateStore
                 return $all;
             }
 
+            // Only clear the pending marker here. Leave leaseActive until after
+            // agent.finished emits so a concurrent prompt cannot mint a new lease
+            // that this finish would then release.
             $session['pendingStopAt'] = null;
-            $session['leaseActive'] = false;
             $sessions[$sessionKey] = $session;
             $all['sessions'] = $sessions;
             $claimed = $session;

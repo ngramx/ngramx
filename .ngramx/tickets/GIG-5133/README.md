@@ -19,7 +19,7 @@ Depends on GIG-5132 (merged). Spec: Linear State Machine architecture plan.
 
 - Ticket folder created; branch `gig-5133-install-claude-cursor-and-git-hooks-for-local` from `origin/main`.
 - Added `ngramx linear hook` (`HookCommand` + `HookHandler` + `HookStateStore` + `TicketKeyResolver`) with 75s Stop debounce, trivial-turn filter, review-mode silence / re-prompt claim.
-- `AgentHooksSynchronizer` merge-installs `.claude/settings.local.json` + `.cursor/hooks.json`; `GitHooksInstaller` appends marked `post-commit` / `pre-push`.
+- `AgentHooksSynchronizer` merge-installs `.claude/settings.local.json` + `.cursor/hooks.json`; `GitHooksInstaller` prepends marked `post-commit` / `pre-push` (stdin drained for the ngramx call so LFS/original hooks still see refs).
 - Wired through `agents.hooks` (default claude/cursor/git), `sync-agents --no-hooks`, `init --skip-hooks`; implicit per-command sync does not touch hooks.
 - Documented review-mode / re-prompt behaviour in start-ticket + ticket-conventions skills.
-- Bugbot/PHPStan follow-up: agent hooks require explicit `author` mode (fixes in-place review); git hooks prepend + honour `core.hooksPath` / skip non-shell; locked hook-state CAS for stop flush; stricter ticket folder resolution; no work.started cache on token soft-skip.
+- Bugbot/PHPStan follow-up: agent hooks require explicit `author` mode (fixes in-place review); git hooks prepend + honour `core.hooksPath` / broader shell shebangs / never chmod empty existing hooks; locked hook-state CAS for stop flush; flush-stop uses Stop-captured ticket after branch switch; lease cleared only after `agent.finished`; HookCommand soft-catches store failures (always exit 0).

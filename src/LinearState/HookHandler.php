@@ -69,11 +69,7 @@ final class HookHandler
         $cwd = $this->resolveCwd($payload, $options);
         $mode = WorktreeMode::readWalkingUp($cwd);
         $issueKey = $this->ticketResolver->fromCwd($cwd);
-        if ($issueKey === null) {
-            return EmitResult::skipped('no ticket key resolved from branch/cwd');
-        }
 
-        $sessionKey = $this->sessionKey($payload, $options, $issueKey);
         $source = is_string($options['source'] ?? null) && $options['source'] !== ''
             ? (string) $options['source']
             : 'ngramx-hook';
@@ -81,13 +77,29 @@ final class HookHandler
         $force = (bool) ($options['force'] ?? false);
         $modified = (bool) ($options['modified'] ?? false) || $this->payloadLooksModifying($payload);
 
+        // flush-stop must work after a branch switch (e.g. back to main) using
+        // the session key + stored issueKey from Stop — do not require cwd resolve.
+        if ($event === 'flush-stop') {
+            $sessionKey = $this->sessionKey($payload, $options, $issueKey ?? 'unknown');
+            if ($sessionKey === 'issue:UNKNOWN' && !isset($options['session'])) {
+                return EmitResult::skipped('flush-stop requires --session when cwd has no ticket');
+            }
+
+            return $this->onFlushStop($issueKey, $sessionKey, $mode, $source, $claim, $force, $options);
+        }
+
+        if ($issueKey === null) {
+            return EmitResult::skipped('no ticket key resolved from branch/cwd');
+        }
+
+        $sessionKey = $this->sessionKey($payload, $options, $issueKey);
+
         return match ($event) {
             'session-start' => $this->onSessionStart($issueKey, $sessionKey, $mode, $source, $claim, $force),
             'prompt' => $this->onPrompt($issueKey, $sessionKey, $mode, $source, $claim, $force),
             'tool' => $this->onTool($issueKey, $sessionKey, $mode, $source, $modified, $claim, $force),
             'notification' => $this->onNotification($issueKey, $sessionKey, $mode, $source, $claim, $force),
             'stop' => $this->onStop($issueKey, $sessionKey, $cwd, $mode, $source, $claim, $force),
-            'flush-stop' => $this->onFlushStop($issueKey, $sessionKey, $mode, $source, $claim, $force, $options),
             'work-started' => $this->onWorkStarted($issueKey, $cwd, $mode, $source, $force),
             default => EmitResult::failed("unsupported hook event: {$event}"),
         };
@@ -104,10 +116,14 @@ final class HookHandler
         $existing = $this->store->session($sessionKey);
         // Resume/compact reuses the session id — do not wipe an active lease.
         if (($existing['leaseActive'] ?? false) === true) {
-            $this->store->mergeSession($sessionKey, [
-                'issueKey' => $issueKey,
+            $patch = [
                 'mode' => $mode ?? ($existing['mode'] ?? null),
-            ]);
+            ];
+            // Preserve the Stop-captured ticket while a debounced finish is pending.
+            if (($existing['pendingStopAt'] ?? null) === null) {
+                $patch['issueKey'] = $issueKey;
+            }
+            $this->store->mergeSession($sessionKey, $patch);
 
             return EmitResult::skipped('session already active; preserving lease');
         }
@@ -293,7 +309,7 @@ final class HookHandler
      * @param array{delay?: int} $options
      */
     private function onFlushStop(
-        string $issueKey,
+        ?string $issueKey,
         string $sessionKey,
         ?string $mode,
         string $source,
@@ -336,6 +352,9 @@ final class HookHandler
         $finishKey = is_string($session['issueKey'] ?? null) && $session['issueKey'] !== ''
             ? (string) $session['issueKey']
             : $issueKey;
+        if ($finishKey === null || $finishKey === '') {
+            return EmitResult::skipped('no issue key stored for pending stop');
+        }
 
         $runId = (string) ($session['runId'] ?? $this->runId($sessionKey));
         $emitSource = is_string($session['pendingStopSource'] ?? null)
@@ -343,13 +362,13 @@ final class HookHandler
             : $source;
 
         // Claim the pending stop under lock so a concurrent prompt/tool that
-        // cancelled/resumed wins and we do not finish a live lease.
+        // cancelled/resumed wins. leaseActive stays true until after emit.
         $claimed = $this->store->claimPendingStop($sessionKey, $pending);
         if ($claimed === null) {
             return EmitResult::skipped('pending stop cancelled or already flushed');
         }
 
-        return $this->emitter->emit('agent.finished', $finishKey, [
+        $result = $this->emitter->emit('agent.finished', $finishKey, [
             'source' => $emitSource,
             'runId' => $runId,
         ], [
@@ -357,6 +376,10 @@ final class HookHandler
             'claim' => $claim,
             'force' => $this->forceForActiveReviewLease($mode, $claimed, $force),
         ]);
+
+        $this->store->mergeSession($sessionKey, ['leaseActive' => false]);
+
+        return $result;
     }
 
     private function onWorkStarted(

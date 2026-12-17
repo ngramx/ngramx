@@ -52,13 +52,24 @@
     },
     {
       "description": "Bugbot/PHPStan hardening: null-mode silence, git hook prepend, token cache",
-      "status": "active",
+      "status": "done",
       "steps": [
         "Run php vendor/phpunit/phpunit/phpunit tests/Unit/LinearState tests/Unit/Agents/GitHooksInstallerTest.php tests/Unit/Agents/AgentHooksSynchronizerTest.php — all green",
         "Run php vendor/bin/phpstan analyse src/Agents/AgentHooksSynchronizer.php src/Agents/GitHooksInstaller.php src/LinearState --level=8 — no errors",
         "Confirm a checkout with no worktree-mode skips agent prompt leases",
         "Confirm git hook block is prepended after shebang and an exit 1 original still fails the hook",
         "Confirm unset-token work.started does not permanently suppress later emits"
+      ]
+    },
+    {
+      "description": "Bugbot round 2: pre-push stdin, shebangs, flush/lease races, soft exit",
+      "status": "active",
+      "steps": [
+        "Confirm git hook block redirects ngramx stdin from /dev/null so pre-push refs reach LFS/original hook",
+        "Confirm #!/usr/bin/bash and #!/bin/zsh hooks get the prepend; empty existing hooks are written but not chmodded",
+        "Confirm flush-stop after checkout to main still emits agent.finished for the Stop-captured ticket",
+        "Confirm resume during stop grace does not overwrite pendingStopAt issueKey; leaseActive clears only after finish emit",
+        "Confirm HookCommand exits 0 when HookStateStore cannot open its file"
       ]
     }
   ]

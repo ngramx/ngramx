@@ -142,6 +142,78 @@ class HookHandlerTest extends TestCase
         $this->assertTrue(($store->session('s-resume')['leaseActive'] ?? false) === true);
     }
 
+    public function test_flush_stop_works_after_branch_loses_ticket(): void
+    {
+        WorktreeMode::write($this->cwd, WorktreeMode::AUTHOR);
+        $store = new HookStateStore($this->home . '/.cache/ngramx/hook-state.json');
+        $handler = $this->handler(
+            [
+                new Response(200, [], '{"ok":true}'),
+                new Response(200, [], '{"ok":true}'),
+            ],
+            branch: 'gig-5133-hooks',
+            store: $store,
+            stopGrace: 0,
+        );
+
+        $handler->handle('prompt', ['cwd' => $this->cwd, 'session_id' => 's-branch']);
+        $handler->handle('stop', ['cwd' => $this->cwd, 'session_id' => 's-branch']);
+        $store->mergeSession('s-branch', ['pendingStopAt' => gmdate('c', time() - 120)]);
+
+        // Simulate checkout moved to a non-ticket branch: resolver returns null.
+        $git = $this->createMock(GitRepositoryService::class);
+        $git->method('getCurrentBranch')->willReturn('main');
+        $config = new StateConfig(homeDirectory: $this->home, envToken: 'test-token');
+        $client = new StateClient($config, new Client([
+            'handler' => HandlerStack::create(new MockHandler([new Response(200, [], '{"ok":true}')])),
+            'http_errors' => false,
+        ]));
+        $emitter = new EventEmitter($config, $client, new EventSpool($this->home . '/.cache/ngramx/linear-events.jsonl'));
+        $flushHandler = new HookHandler(
+            $emitter,
+            $store,
+            new TicketKeyResolver($git),
+            $git,
+            spawner: static function (): void {
+            },
+            stopGraceSeconds: 0,
+            sleepOnFlush: false,
+        );
+
+        $result = $flushHandler->handle('flush-stop', [
+            'cwd' => $this->cwd,
+        ], [
+            'session' => 's-branch',
+            'delay' => 0,
+        ]);
+
+        $this->assertSame('ok', $result->status);
+        $this->assertStringContainsString('agent.finished', $result->message);
+        $this->assertSame('GIG-5133', $store->session('s-branch')['issueKey'] ?? null);
+        $this->assertFalse(($store->session('s-branch')['leaseActive'] ?? true) === true);
+    }
+
+    public function test_session_start_does_not_overwrite_pending_stop_ticket(): void
+    {
+        WorktreeMode::write($this->cwd, WorktreeMode::AUTHOR);
+        $store = new HookStateStore($this->home . '/.cache/ngramx/hook-state.json');
+        $handler = $this->handler(
+            [new Response(200, [], '{"ok":true}')],
+            branch: 'gig-5133-hooks',
+            store: $store,
+        );
+
+        $handler->handle('prompt', ['cwd' => $this->cwd, 'session_id' => 's-pend']);
+        $store->mergeSession('s-pend', [
+            'pendingStopAt' => gmdate('c'),
+            'issueKey' => 'GIG-5133',
+        ]);
+
+        $handler->handle('session-start', ['cwd' => $this->cwd, 'session_id' => 's-pend']);
+
+        $this->assertSame('GIG-5133', $store->session('s-pend')['issueKey'] ?? null);
+    }
+
     public function test_stop_debounces_and_spawns_flush(): void
     {
         WorktreeMode::write($this->cwd, WorktreeMode::AUTHOR);

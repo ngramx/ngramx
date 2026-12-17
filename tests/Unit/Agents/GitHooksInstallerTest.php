@@ -71,6 +71,37 @@ class GitHooksInstallerTest extends TestCase
         $this->assertSame($original, file_get_contents($path));
     }
 
+    public function test_accepts_usr_bin_bash_shebang(): void
+    {
+        $path = $this->repo . '/.git/hooks/post-commit';
+        file_put_contents($path, "#!/usr/bin/bash\necho custom\n");
+
+        $installer = new GitHooksInstaller();
+        $this->assertTrue($installer->install($this->repo));
+
+        $contents = (string) file_get_contents($path);
+        $this->assertStringContainsString(GitHooksInstaller::BEGIN, $contents);
+        $this->assertStringContainsString('</dev/null', $contents);
+    }
+
+    public function test_empty_existing_hook_is_not_chmodded_on_unix(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('chmod semantics are Unix-only');
+        }
+
+        $path = $this->repo . '/.git/hooks/post-commit';
+        file_put_contents($path, '');
+        chmod($path, 0644);
+
+        $installer = new GitHooksInstaller();
+        $this->assertTrue($installer->install($this->repo));
+
+        $perms = fileperms($path) & 0777;
+        $this->assertSame(0644, $perms);
+        $this->assertStringContainsString(GitHooksInstaller::BEGIN, (string) file_get_contents($path));
+    }
+
     public function test_respects_core_hooks_path(): void
     {
         $custom = $this->repo . '/custom-hooks';

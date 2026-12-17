@@ -87,7 +87,15 @@ HELP)
             static fn (mixed $value): bool => $value !== null,
         );
 
-        $result = $handler->handle((string) $input->getArgument('event'), $payload, $options);
+        try {
+            $result = $handler->handle((string) $input->getArgument('event'), $payload, $options);
+        } catch (\Throwable $e) {
+            if (!$quiet) {
+                $formatter->warning('Hook soft-failed: ' . $e->getMessage());
+            }
+
+            return Command::SUCCESS;
+        }
 
         if (!$quiet) {
             match ($result->status) {
