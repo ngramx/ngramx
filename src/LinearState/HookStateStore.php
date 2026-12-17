@@ -8,6 +8,7 @@ namespace Ngramx\LinearState;
  * Durable local state for hook debounce, session activity, and once-per-branch work.started.
  *
  * Stored under `~/.cache/ngramx/hook-state.json` (or an injected path for tests).
+ * All mutations take an exclusive flock around the full read-modify-write cycle.
  */
 final class HookStateStore
 {
@@ -36,22 +37,9 @@ final class HookStateStore
      */
     public function read(): array
     {
-        if (!is_file($this->path)) {
-            return [];
-        }
-
-        $raw = @file_get_contents($this->path);
-        if ($raw === false || $raw === '') {
-            return [];
-        }
-
-        try {
-            $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\Throwable) {
-            return [];
-        }
-
-        return is_array($decoded) ? $decoded : [];
+        return $this->withLock(function ($fp): array {
+            return $this->decodeLocked($fp);
+        });
     }
 
     /**
@@ -59,17 +47,9 @@ final class HookStateStore
      */
     public function write(array $state): bool
     {
-        $dir = dirname($this->path);
-        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
-            return false;
-        }
-
-        $json = json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-        if ($json === false) {
-            return false;
-        }
-
-        return @file_put_contents($this->path, $json . "\n", LOCK_EX) !== false;
+        return $this->withLock(function ($fp) use ($state): bool {
+            return $this->encodeLocked($fp, $state);
+        });
     }
 
     /**
@@ -89,19 +69,62 @@ final class HookStateStore
      */
     public function putSession(string $sessionKey, array $data): void
     {
-        $all = $this->read();
-        $sessions = is_array($all['sessions'] ?? null) ? $all['sessions'] : [];
-        $sessions[$sessionKey] = $data;
-        $all['sessions'] = $sessions;
-        $this->write($all);
+        $this->mutate(function (array $all) use ($sessionKey, $data): array {
+            $sessions = is_array($all['sessions'] ?? null) ? $all['sessions'] : [];
+            $sessions[$sessionKey] = $data;
+            $all['sessions'] = $sessions;
+
+            return $all;
+        });
     }
 
+    /**
+     * @param array<string, mixed> $patch
+     * @return array<string, mixed>
+     */
     public function mergeSession(string $sessionKey, array $patch): array
     {
-        $session = array_merge($this->session($sessionKey), $patch);
-        $this->putSession($sessionKey, $session);
+        $merged = [];
+        $this->mutate(function (array $all) use ($sessionKey, $patch, &$merged): array {
+            $sessions = is_array($all['sessions'] ?? null) ? $all['sessions'] : [];
+            $current = is_array($sessions[$sessionKey] ?? null) ? $sessions[$sessionKey] : [];
+            $merged = array_merge($current, $patch);
+            $sessions[$sessionKey] = $merged;
+            $all['sessions'] = $sessions;
 
-        return $session;
+            return $all;
+        });
+
+        return $merged;
+    }
+
+    /**
+     * Clear pendingStopAt only when it still matches $expected (compare-and-swap).
+     * Returns the session snapshot when cleared, or null when another writer won.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function claimPendingStop(string $sessionKey, string $expected): ?array
+    {
+        $claimed = null;
+        $this->mutate(function (array $all) use ($sessionKey, $expected, &$claimed): array {
+            $sessions = is_array($all['sessions'] ?? null) ? $all['sessions'] : [];
+            $session = is_array($sessions[$sessionKey] ?? null) ? $sessions[$sessionKey] : [];
+            $pending = $session['pendingStopAt'] ?? null;
+            if ($pending !== $expected) {
+                return $all;
+            }
+
+            $session['pendingStopAt'] = null;
+            $session['leaseActive'] = false;
+            $sessions[$sessionKey] = $session;
+            $all['sessions'] = $sessions;
+            $claimed = $session;
+
+            return $all;
+        });
+
+        return $claimed;
     }
 
     public function hasAnnouncedWork(string $issueKey, string $branch): bool
@@ -115,16 +138,98 @@ final class HookStateStore
 
     public function markWorkAnnounced(string $issueKey, string $branch): void
     {
-        $all = $this->read();
-        $announced = is_array($all['workStarted'] ?? null) ? $all['workStarted'] : [];
-        $announced[$this->workStartedCacheKey($issueKey, $branch)] = gmdate('c');
-        $all['workStarted'] = $announced;
-        $this->write($all);
+        $this->mutate(function (array $all) use ($issueKey, $branch): array {
+            $announced = is_array($all['workStarted'] ?? null) ? $all['workStarted'] : [];
+            $announced[$this->workStartedCacheKey($issueKey, $branch)] = gmdate('c');
+            $all['workStarted'] = $announced;
+
+            return $all;
+        });
     }
 
     public function path(): string
     {
         return $this->path;
+    }
+
+    /**
+     * @param callable(array<string, mixed>): array<string, mixed> $mutator
+     */
+    private function mutate(callable $mutator): void
+    {
+        $this->withLock(function ($fp) use ($mutator): bool {
+            $all = $this->decodeLocked($fp);
+            $next = $mutator($all);
+
+            return $this->encodeLocked($fp, $next);
+        });
+    }
+
+    /**
+     * @template T
+     * @param callable(resource): T $callback
+     * @return T
+     */
+    private function withLock(callable $callback): mixed
+    {
+        $dir = dirname($this->path);
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+            throw new \RuntimeException('Unable to create hook state directory');
+        }
+
+        $fp = @fopen($this->path, 'c+');
+        if ($fp === false) {
+            throw new \RuntimeException('Unable to open hook state store');
+        }
+
+        try {
+            flock($fp, LOCK_EX);
+
+            return $callback($fp);
+        } finally {
+            flock($fp, LOCK_UN);
+            fclose($fp);
+        }
+    }
+
+    /**
+     * @param resource $fp
+     * @return array<string, mixed>
+     */
+    private function decodeLocked($fp): array
+    {
+        rewind($fp);
+        $raw = stream_get_contents($fp);
+        if (!is_string($raw) || $raw === '') {
+            return [];
+        }
+
+        try {
+            $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    /**
+     * @param resource $fp
+     * @param array<string, mixed> $state
+     */
+    private function encodeLocked($fp, array $state): bool
+    {
+        $json = json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        if ($json === false) {
+            return false;
+        }
+
+        rewind($fp);
+        ftruncate($fp, 0);
+        $written = fwrite($fp, $json . "\n");
+        fflush($fp);
+
+        return $written !== false;
     }
 
     private function workStartedCacheKey(string $issueKey, string $branch): string

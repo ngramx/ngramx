@@ -80,6 +80,17 @@ class AgentHooksSynchronizerTest extends TestCase
         $this->assertSame('{not-json', file_get_contents($path));
     }
 
+    public function test_skips_json_array_without_clobbering(): void
+    {
+        mkdir($this->projectDir . '/.cursor', 0755, true);
+        $path = $this->projectDir . '/.cursor/hooks.json';
+        file_put_contents($path, "[{\"command\":\"./x.sh\"}]\n");
+
+        $sync = new AgentHooksSynchronizer();
+        $this->assertFalse($sync->sync($this->projectDir, ['cursor']));
+        $this->assertSame("[{\"command\":\"./x.sh\"}]\n", file_get_contents($path));
+    }
+
     private function removeDirectory(string $dir): void
     {
         if (!is_dir($dir)) {

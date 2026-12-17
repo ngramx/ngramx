@@ -7,7 +7,7 @@
   "test_plan": [
     {
       "description": "Unit coverage for hook handler, installers, and command",
-      "status": "active",
+      "status": "stale",
       "steps": [
         "Run php vendor/phpunit/phpunit/phpunit tests/Unit/LinearState tests/Unit/Command/Linear tests/Unit/Agents/AgentHooksSynchronizerTest.php tests/Unit/Agents/GitHooksInstallerTest.php",
         "Expect all green"
@@ -15,7 +15,7 @@
     },
     {
       "description": "sync-agents installs Claude and Cursor hooks without clobbering customs",
-      "status": "active",
+      "status": "stale",
       "steps": [
         "In a project with ngramx.yml, run php bin/ngramx sync-agents",
         "Confirm .claude/settings.local.json and .cursor/hooks.json contain ngramx linear hook entries",
@@ -25,7 +25,7 @@
     },
     {
       "description": "Review mode stays silent until re-prompt",
-      "status": "active",
+      "status": "stale",
       "steps": [
         "Write .ngramx/worktree-mode = review on a ticket branch",
         "Run php bin/ngramx linear hook session-start --cwd . with matching stdin JSON",
@@ -35,7 +35,7 @@
     },
     {
       "description": "Git hooks announce work.started once per branch",
-      "status": "active",
+      "status": "stale",
       "steps": [
         "After sync-agents, confirm .git/hooks/post-commit contains ngramx-linear markers",
         "On an author-mode ticket branch, commit twice",
@@ -44,10 +44,21 @@
     },
     {
       "description": "Opt-out paths work",
-      "status": "active",
+      "status": "stale",
       "steps": [
         "Run sync-agents --no-hooks and confirm hook files are not rewritten",
         "Set agents.hooks: [] in ngramx.yml and confirm installers are skipped"
+      ]
+    },
+    {
+      "description": "Bugbot/PHPStan hardening: null-mode silence, git hook prepend, token cache",
+      "status": "active",
+      "steps": [
+        "Run php vendor/phpunit/phpunit/phpunit tests/Unit/LinearState tests/Unit/Agents/GitHooksInstallerTest.php tests/Unit/Agents/AgentHooksSynchronizerTest.php — all green",
+        "Run php vendor/bin/phpstan analyse src/Agents/AgentHooksSynchronizer.php src/Agents/GitHooksInstaller.php src/LinearState --level=8 — no errors",
+        "Confirm a checkout with no worktree-mode skips agent prompt leases",
+        "Confirm git hook block is prepended after shebang and an exit 1 original still fails the hook",
+        "Confirm unset-token work.started does not permanently suppress later emits"
       ]
     }
   ]

@@ -101,6 +101,17 @@ final class HookHandler
         bool $claim,
         bool $force,
     ): EmitResult {
+        $existing = $this->store->session($sessionKey);
+        // Resume/compact reuses the session id — do not wipe an active lease.
+        if (($existing['leaseActive'] ?? false) === true) {
+            $this->store->mergeSession($sessionKey, [
+                'issueKey' => $issueKey,
+                'mode' => $mode ?? ($existing['mode'] ?? null),
+            ]);
+
+            return EmitResult::skipped('session already active; preserving lease');
+        }
+
         if ($mode === WorktreeMode::REVIEW && !$claim && !$force) {
             $this->store->mergeSession($sessionKey, [
                 'issueKey' => $issueKey,
@@ -154,7 +165,12 @@ final class HookHandler
             return $this->acquireLease($issueKey, $sessionKey, $mode, $source, claim: true, force: $force);
         }
 
-        // First prompt after session-start: start a lease in author/unmarked mode.
+        // Agent leases require an explicit author marker. Null mode covers
+        // in-place `ngramx review` (no durable marker) and unmarked checkouts.
+        if ($mode !== WorktreeMode::AUTHOR && !$force) {
+            return EmitResult::skipped('agent hooks require author worktree-mode (or review re-prompt)');
+        }
+
         return $this->acquireLease($issueKey, $sessionKey, $mode, $source, claim: $claim, force: $force);
     }
 
@@ -170,9 +186,13 @@ final class HookHandler
         $session = $this->ensureSession($sessionKey, $issueKey, $mode);
         $leaseActive = ($session['leaseActive'] ?? false) === true;
 
-        // Review stays silent until an explicit re-prompt has claimed a lease.
-        if ($mode === WorktreeMode::REVIEW && !$claim && !$force && !$leaseActive) {
-            return EmitResult::skipped('review mode: tool activity is silent without --claim');
+        // Review / unmarked stay silent until an author marker or review claim.
+        if ($mode !== WorktreeMode::AUTHOR && !$claim && !$force && !$leaseActive) {
+            return EmitResult::skipped(
+                $mode === WorktreeMode::REVIEW
+                    ? 'review mode: tool activity is silent without --claim'
+                    : 'agent hooks require author worktree-mode (or review re-prompt)'
+            );
         }
 
         $this->cancelPendingStop($sessionKey);
@@ -241,8 +261,12 @@ final class HookHandler
         $modified = ($session['modified'] ?? false) === true;
         $duration = $this->sessionDurationSeconds($session);
 
-        if ($mode === WorktreeMode::REVIEW && !$claim && !$force && !$leaseActive) {
-            return EmitResult::skipped('review mode: stop is silent');
+        if ($mode !== WorktreeMode::AUTHOR && !$claim && !$force && !$leaseActive) {
+            return EmitResult::skipped(
+                $mode === WorktreeMode::REVIEW
+                    ? 'review mode: stop is silent'
+                    : 'agent hooks require author worktree-mode (or review re-prompt)'
+            );
         }
 
         if (!$leaseActive && !$modified && $duration < $this->trivialTurnSeconds) {
@@ -250,6 +274,7 @@ final class HookHandler
         }
 
         $this->store->mergeSession($sessionKey, [
+            'issueKey' => $issueKey,
             'pendingStopAt' => $this->now(),
             'pendingStopSource' => $source,
             'claimedReview' => $mode === WorktreeMode::REVIEW || ($session['claimedReview'] ?? false),
@@ -307,26 +332,31 @@ final class HookHandler
             return EmitResult::skipped('no active lease to finish');
         }
 
+        // Prefer the issue key captured when Stop fired (branch may have changed).
+        $finishKey = is_string($session['issueKey'] ?? null) && $session['issueKey'] !== ''
+            ? (string) $session['issueKey']
+            : $issueKey;
+
         $runId = (string) ($session['runId'] ?? $this->runId($sessionKey));
         $emitSource = is_string($session['pendingStopSource'] ?? null)
             ? (string) $session['pendingStopSource']
             : $source;
 
-        $result = $this->emitter->emit('agent.finished', $issueKey, [
+        // Claim the pending stop under lock so a concurrent prompt/tool that
+        // cancelled/resumed wins and we do not finish a live lease.
+        $claimed = $this->store->claimPendingStop($sessionKey, $pending);
+        if ($claimed === null) {
+            return EmitResult::skipped('pending stop cancelled or already flushed');
+        }
+
+        return $this->emitter->emit('agent.finished', $finishKey, [
             'source' => $emitSource,
             'runId' => $runId,
         ], [
             'mode' => $mode,
             'claim' => $claim,
-            'force' => $this->forceForActiveReviewLease($mode, $session, $force),
+            'force' => $this->forceForActiveReviewLease($mode, $claimed, $force),
         ]);
-
-        $this->store->mergeSession($sessionKey, [
-            'leaseActive' => false,
-            'pendingStopAt' => null,
-        ]);
-
-        return $result;
     }
 
     private function onWorkStarted(
@@ -354,9 +384,9 @@ final class HookHandler
             'eventId' => EventEmitter::workStartedEventId($issueKey),
         ]);
 
-        // Cache on success, spool, or soft-skip (no token) so commit floods stay quiet.
-        // workStartedEventId still dedupes server-side once a token appears.
-        if (in_array($result->status, ['ok', 'spooled', 'skipped'], true)) {
+        // Only cache when delivered or spooled. Soft-skip (no token) must not
+        // permanently suppress later emits once a token appears.
+        if (in_array($result->status, ['ok', 'spooled'], true)) {
             $this->store->markWorkAnnounced($issueKey, $branch);
         }
 
@@ -594,7 +624,10 @@ final class HookHandler
 
         if (PHP_OS_FAMILY === 'Windows') {
             // Detach so the IDE hook returns immediately.
-            pclose(popen('start /B "" cmd /C ' . escapeshellarg($command), 'r'));
+            $handle = popen('start /B "" cmd /C ' . escapeshellarg($command), 'r');
+            if (is_resource($handle)) {
+                pclose($handle);
+            }
 
             return;
         }

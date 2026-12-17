@@ -113,6 +113,35 @@ class HookHandlerTest extends TestCase
         $this->assertStringContainsString('agent.started', $result->message);
     }
 
+    public function test_null_mode_prompt_is_silent_like_in_place_review(): void
+    {
+        // No worktree-mode marker (in-place ngramx review).
+        $handler = $this->handler([new Response(200, [], '{"ok":true}')], branch: 'gig-5133-hooks');
+
+        $result = $handler->handle('prompt', ['cwd' => $this->cwd, 'session_id' => 's-null']);
+
+        $this->assertSame('skipped', $result->status);
+        $this->assertStringContainsString('author worktree-mode', $result->message);
+    }
+
+    public function test_session_start_preserves_active_lease(): void
+    {
+        WorktreeMode::write($this->cwd, WorktreeMode::AUTHOR);
+        $store = new HookStateStore($this->home . '/.cache/ngramx/hook-state.json');
+        $handler = $this->handler(
+            [new Response(200, [], '{"ok":true}')],
+            branch: 'gig-5133-hooks',
+            store: $store,
+        );
+
+        $handler->handle('prompt', ['cwd' => $this->cwd, 'session_id' => 's-resume']);
+        $result = $handler->handle('session-start', ['cwd' => $this->cwd, 'session_id' => 's-resume']);
+
+        $this->assertSame('skipped', $result->status);
+        $this->assertStringContainsString('preserving lease', $result->message);
+        $this->assertTrue(($store->session('s-resume')['leaseActive'] ?? false) === true);
+    }
+
     public function test_stop_debounces_and_spawns_flush(): void
     {
         WorktreeMode::write($this->cwd, WorktreeMode::AUTHOR);

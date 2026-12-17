@@ -42,17 +42,46 @@ class GitHooksInstallerTest extends TestCase
         }
     }
 
-    public function test_appends_without_clobbering_existing_hook(): void
+    public function test_prepends_without_clobbering_existing_hook(): void
     {
         $path = $this->repo . '/.git/hooks/post-commit';
-        file_put_contents($path, "#!/bin/sh\necho custom\n");
+        file_put_contents($path, "#!/bin/sh\necho custom\nexit 1\n");
 
         $installer = new GitHooksInstaller();
         $this->assertTrue($installer->install($this->repo));
 
         $contents = (string) file_get_contents($path);
-        $this->assertStringContainsString('echo custom', $contents);
-        $this->assertStringContainsString(GitHooksInstaller::BEGIN, $contents);
+        $beginPos = strpos($contents, GitHooksInstaller::BEGIN);
+        $customPos = strpos($contents, 'echo custom');
+        $this->assertNotFalse($beginPos);
+        $this->assertNotFalse($customPos);
+        $this->assertLessThan($customPos, $beginPos);
+        $this->assertStringEndsWith("exit 1\n", $contents);
+    }
+
+    public function test_skips_non_shell_hooks(): void
+    {
+        $path = $this->repo . '/.git/hooks/pre-push';
+        $original = "#!/usr/bin/env python3\nraise SystemExit(1)\n";
+        file_put_contents($path, $original);
+
+        $installer = new GitHooksInstaller();
+        $installer->install($this->repo);
+
+        $this->assertSame($original, file_get_contents($path));
+    }
+
+    public function test_respects_core_hooks_path(): void
+    {
+        $custom = $this->repo . '/custom-hooks';
+        mkdir($custom, 0755, true);
+        $this->git(['config', 'core.hooksPath', 'custom-hooks']);
+
+        $installer = new GitHooksInstaller();
+        $this->assertTrue($installer->install($this->repo));
+
+        $this->assertFileExists($custom . '/post-commit');
+        $this->assertFileDoesNotExist($this->repo . '/.git/hooks/post-commit');
     }
 
     /**

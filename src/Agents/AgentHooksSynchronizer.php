@@ -55,13 +55,13 @@ final class AgentHooksSynchronizer
         $changed = false;
 
         foreach ($desired as $event => $entry) {
-            $list = is_array($hooks[$event] ?? null) ? $hooks[$event] : [];
+            $list = $this->asList($hooks[$event] ?? null);
             $filtered = $this->stripClaudeOwned($list);
             $filtered[] = $entry;
             if ($filtered !== ($hooks[$event] ?? null)) {
                 $changed = true;
             }
-            $hooks[$event] = array_values($filtered);
+            $hooks[$event] = $filtered;
         }
 
         if (!$changed && is_file($path)) {
@@ -93,7 +93,7 @@ final class AgentHooksSynchronizer
         $changed = false;
 
         foreach ($desired as $event => $entries) {
-            $list = is_array($hooks[$event] ?? null) ? $hooks[$event] : [];
+            $list = $this->asList($hooks[$event] ?? null);
             $filtered = $this->stripCursorOwned($list);
             foreach ($entries as $entry) {
                 $filtered[] = $entry;
@@ -101,7 +101,7 @@ final class AgentHooksSynchronizer
             if ($filtered !== ($hooks[$event] ?? null)) {
                 $changed = true;
             }
-            $hooks[$event] = array_values($filtered);
+            $hooks[$event] = $filtered;
         }
 
         if (!$changed && is_file($path)) {
@@ -215,7 +215,29 @@ final class AgentHooksSynchronizer
             return ['_ngramx_parse_failed' => true];
         }
 
-        return is_array($decoded) ? $decoded : [];
+        // Only plain objects (or empty {}) are mergeable. JSON arrays / scalars
+        // must not be overwritten with an object-shaped config.
+        if (!is_array($decoded)) {
+            return ['_ngramx_parse_failed' => true];
+        }
+
+        if ($decoded !== [] && array_is_list($decoded)) {
+            return ['_ngramx_parse_failed' => true];
+        }
+
+        return $decoded;
+    }
+
+    /**
+     * @return list<mixed>
+     */
+    private function asList(mixed $value): array
+    {
+        if (!is_array($value)) {
+            return [];
+        }
+
+        return array_is_list($value) ? $value : array_values($value);
     }
 
     /**

@@ -22,21 +22,24 @@ final class TicketKeyResolver
      */
     public function fromCwd(string $cwd, string $defaultTeam = 'gig'): ?string
     {
+        // $defaultTeam is intentionally unused — never invent a team prefix from
+        // a bare folder/number (that minted bogus keys like APP-2 / GIG-5133).
         $cwd = $this->normalizePath($cwd);
         $branch = $this->git->getCurrentBranch($cwd);
         if (is_string($branch) && $branch !== '') {
             $slug = WorktreeIdentity::deriveTicketSlug($branch, '');
             $key = WorktreeMode::issueKeyFromSlug($slug);
-            if ($key !== null) {
+            if (is_string($key) && $key !== '') {
                 return $key;
             }
         }
 
+        // Folder fallback only when the leaf already looks like team-number
+        // (e.g. gig-5133-repo). Never use normalizeTicket — it invents keys
+        // from names like app2 / php8-project / bare digits.
         $folder = basename($cwd);
-        $slug = WorktreeIdentity::normalizeTicket($folder, $defaultTeam);
-        $key = WorktreeMode::issueKeyFromSlug($slug);
-        if ($key !== null) {
-            return $key;
+        if (preg_match('/^([A-Za-z]+)-(\d+)(?:$|-)/', $folder, $matches) === 1) {
+            return strtoupper($matches[1]) . '-' . $matches[2];
         }
 
         return null;

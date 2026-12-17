@@ -22,3 +22,4 @@ Depends on GIG-5132 (merged). Spec: Linear State Machine architecture plan.
 - `AgentHooksSynchronizer` merge-installs `.claude/settings.local.json` + `.cursor/hooks.json`; `GitHooksInstaller` appends marked `post-commit` / `pre-push`.
 - Wired through `agents.hooks` (default claude/cursor/git), `sync-agents --no-hooks`, `init --skip-hooks`; implicit per-command sync does not touch hooks.
 - Documented review-mode / re-prompt behaviour in start-ticket + ticket-conventions skills.
+- Bugbot/PHPStan follow-up: agent hooks require explicit `author` mode (fixes in-place review); git hooks prepend + honour `core.hooksPath` / skip non-shell; locked hook-state CAS for stop flush; stricter ticket folder resolution; no work.started cache on token soft-skip.

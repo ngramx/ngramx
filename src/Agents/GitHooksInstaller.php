@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Ngramx\Agents;
 
 use Ngramx\Git\GitExcludeManager;
+use Symfony\Component\Process\Process;
 
 /**
- * Append-only install of git `post-commit` / `pre-push` hooks for work.started.
+ * Install of git `post-commit` / `pre-push` hooks for work.started.
  *
- * Uses `# ngramx-linear-begin/end` markers so unrelated hook content is never
- * overwritten. Shared across linked worktrees via the common git dir.
+ * Uses `# ngramx-linear-begin/end` markers. The ngramx block is **prepended**
+ * after the shebang so it always runs, and never becomes the last command
+ * (preserving an existing hook's exit status). Non-shell hooks are left alone.
+ * Respects `core.hooksPath` via `git rev-parse --git-path hooks`.
  */
 final class GitHooksInstaller
 {
@@ -28,12 +31,11 @@ final class GitHooksInstaller
      */
     public function install(string $projectRoot): bool
     {
-        $commonGitDir = $this->gitExclude->resolveCommonGitDir($projectRoot);
-        if ($commonGitDir === null) {
+        $hooksDir = $this->resolveHooksDir($projectRoot);
+        if ($hooksDir === null) {
             return false;
         }
 
-        $hooksDir = $commonGitDir . '/hooks';
         if (!is_dir($hooksDir) && !@mkdir($hooksDir, 0755, true) && !is_dir($hooksDir)) {
             return false;
         }
@@ -48,10 +50,37 @@ final class GitHooksInstaller
         return $changed;
     }
 
+    private function resolveHooksDir(string $projectRoot): ?string
+    {
+        $process = new Process(['git', 'rev-parse', '--git-path', 'hooks'], $projectRoot);
+        $process->setTimeout(10);
+        $process->run();
+
+        if ($process->isSuccessful()) {
+            $path = trim($process->getOutput());
+            if ($path !== '') {
+                if (!$this->isAbsolutePath($path)) {
+                    $path = rtrim($projectRoot, '/\\') . DIRECTORY_SEPARATOR . $path;
+                }
+                $resolved = realpath($path);
+
+                return $resolved !== false ? $resolved : $path;
+            }
+        }
+
+        $commonGitDir = $this->gitExclude->resolveCommonGitDir($projectRoot);
+        if ($commonGitDir === null) {
+            return null;
+        }
+
+        return $commonGitDir . '/hooks';
+    }
+
     private function ensureHook(string $path): bool
     {
         $block = $this->block();
-        $existing = is_file($path) ? (string) file_get_contents($path) : '';
+        $existed = is_file($path);
+        $existing = $existed ? (string) file_get_contents($path) : '';
 
         if ($existing === '') {
             $contents = "#!/bin/sh\n" . $block;
@@ -63,27 +92,61 @@ final class GitHooksInstaller
             return true;
         }
 
-        $pattern = '/' . preg_quote(self::BEGIN, '/') . '.*?' . preg_quote(self::END, '/') . '\R?/s';
-        if (preg_match($pattern, $existing) === 1) {
-            $replaced = preg_replace($pattern, rtrim($block) . "\n", $existing, 1);
-            if (!is_string($replaced) || $replaced === $existing) {
-                return false;
-            }
-            if (@file_put_contents($path, $replaced) === false) {
-                return false;
-            }
-            $this->makeExecutable($path);
+        if (!$this->isShellHook($existing)) {
+            // Do not inject a shell fragment into Python/Ruby/etc. hooks.
+            return false;
+        }
 
+        $without = $this->stripOwnedBlock($existing);
+        $next = $this->prependBlock($without, $block);
+        if ($next === $existing) {
+            return false;
+        }
+
+        if (@file_put_contents($path, $next) === false) {
+            return false;
+        }
+
+        // Never chmod an existing hook — that would activate previously inert files.
+        return true;
+    }
+
+    private function isShellHook(string $contents): bool
+    {
+        $firstLine = preg_split('/\R/', $contents, 2)[0] ?? '';
+        if ($firstLine === '' || !str_starts_with($firstLine, '#!')) {
+            // No shebang — Git runs via sh; safe to treat as shell.
             return true;
         }
 
-        $prefix = str_ends_with($existing, "\n") ? $existing : $existing . "\n";
-        if (@file_put_contents($path, $prefix . "\n" . $block) === false) {
-            return false;
-        }
-        $this->makeExecutable($path);
+        return (bool) preg_match('~^#!\s*(?:/usr/bin/env\s+)?(?:ba|da|k|a|z|fi|posa)?sh\b~i', $firstLine)
+            || (bool) preg_match('~^#!\s*/bin/(?:ba)?sh\b~i', $firstLine);
+    }
 
-        return true;
+    private function stripOwnedBlock(string $existing): string
+    {
+        $pattern = '/' . preg_quote(self::BEGIN, '/') . '.*?' . preg_quote(self::END, '/') . '\R?/s';
+        $stripped = preg_replace($pattern, '', $existing, 1);
+
+        return is_string($stripped) ? $stripped : $existing;
+    }
+
+    private function prependBlock(string $existing, string $block): string
+    {
+        $lines = preg_split('/\R/', $existing) ?: [];
+        if ($lines !== [] && str_starts_with((string) $lines[0], '#!')) {
+            $shebang = array_shift($lines);
+            $rest = implode("\n", $lines);
+            if ($rest !== '' && !str_ends_with($rest, "\n")) {
+                $rest .= "\n";
+            }
+
+            return $shebang . "\n" . rtrim($block) . "\n" . $rest;
+        }
+
+        $body = str_ends_with($existing, "\n") ? $existing : $existing . "\n";
+
+        return rtrim($block) . "\n" . $body;
     }
 
     private function block(): string
@@ -91,6 +154,7 @@ final class GitHooksInstaller
         return implode("\n", [
             self::BEGIN,
             '# Emit work.started once per ticket branch (honours .ngramx/worktree-mode).',
+            '# Prepended so it always runs and never overrides the original hook exit code.',
             'if command -v ngramx >/dev/null 2>&1; then',
             '  root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"',
             '  ngramx linear hook work-started --cwd "$root" --source ngramx-git-hook --quiet >/dev/null 2>&1 || true',
@@ -107,5 +171,14 @@ final class GitHooksInstaller
         }
 
         @chmod($path, 0755);
+    }
+
+    private function isAbsolutePath(string $path): bool
+    {
+        if (str_starts_with($path, '/') || str_starts_with($path, '\\')) {
+            return true;
+        }
+
+        return (bool) preg_match('#^[A-Za-z]:[\\\\/]#', $path);
     }
 }
