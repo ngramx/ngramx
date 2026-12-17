@@ -1,0 +1,17 @@
+{
+  "id": "GIG-5133",
+  "uuid": "273af3a7-08c7-4f35-96af-f3cb1056cada",
+  "title": "Install Claude, Cursor, and git hooks for local linear state emits",
+  "url": "https://linear.app/gigabyte/issue/GIG-5133/install-claude-cursor-and-git-hooks-for-local-linear-state-emits",
+  "status": "Scheduled",
+  "priority": "Medium",
+  "estimate": 4,
+  "assignee": "Wilkie Hoare",
+  "project": "Linear State Machine",
+  "projectMilestone": "Local environments & hooks",
+  "team": "Gigabyte",
+  "labels": ["ngramx/ngramx", "Gigabyte Software", "human-review"],
+  "gitBranchName": "gig-5133-install-claude-cursor-and-git-hooks-for-local",
+  "dependsOn": ["GIG-5132"],
+  "description": "Deterministic local agent/git hooks installed by ngramx (plan §5.3). Depends on the emit client + worktree mode (GIG-5132).\n\nVia sync-agents / init (opt-outable, never destructive): Claude/Cursor hooks calling ngramx linear hook; debounce 60-90s on Stop; git post-commit/pre-push work.started once per branch; document review-mode silence and re-prompt claim."
+}
