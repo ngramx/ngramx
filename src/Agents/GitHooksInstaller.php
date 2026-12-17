@@ -129,9 +129,9 @@ final class GitHooksInstaller
             return true;
         }
 
-        // Accept common shell interpreters (bin + usr/bin, env wrappers, zsh/dash/ash/…).
+        // Accept POSIX / Bourne-family shells only (not fish, tcsh, csh, …).
         return (bool) preg_match(
-            '~^#!\s*(?:/usr/bin/env\s+)?(?:/?(?:usr/)?bin/)?(?:ba|da|k|a|z|fi|posa|tc)?sh\b~i',
+            '~^#!\s*(?:/usr/bin/env\s+)?(?:/?(?:usr/)?bin/)?(?:bash|dash|ksh|ash|zsh|posh|sh)\b~i',
             $firstLine,
         );
     }

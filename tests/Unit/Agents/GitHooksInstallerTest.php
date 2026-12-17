@@ -71,6 +71,35 @@ class GitHooksInstallerTest extends TestCase
         $this->assertSame($original, file_get_contents($path));
     }
 
+    /**
+     * @dataProvider nonPosixShellShebangProvider
+     */
+    public function test_skips_fish_and_tcsh_hooks(string $shebang): void
+    {
+        $path = $this->repo . '/.git/hooks/pre-push';
+        $original = $shebang . "\necho custom\n";
+        file_put_contents($path, $original);
+
+        $installer = new GitHooksInstaller();
+        $installer->install($this->repo);
+
+        $this->assertSame($original, file_get_contents($path));
+    }
+
+    /**
+     * @return list<array{0: string}>
+     */
+    public static function nonPosixShellShebangProvider(): array
+    {
+        return [
+            ['#!/usr/bin/env fish'],
+            ['#!/bin/fish'],
+            ['#!/bin/tcsh'],
+            ['#!/usr/bin/tcsh'],
+            ['#!/bin/csh'],
+        ];
+    }
+
     public function test_accepts_usr_bin_bash_shebang(): void
     {
         $path = $this->repo . '/.git/hooks/post-commit';
