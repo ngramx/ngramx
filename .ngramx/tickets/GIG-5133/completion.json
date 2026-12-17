@@ -1,7 +1,7 @@
 {
   "title": "GIG-5133: Install Claude Cursor And Git Hooks For Local Linear State Emits",
   "description": "Installs opt-outable Claude/Cursor/git hooks via sync-agents and init that call ngramx linear hook, with Stop debounce, review-mode silence, and once-per-branch work.started for human commits.",
-  "pr_url": "",
+  "pr_url": "https://github.com/ngramx/ngramx/pull/83",
   "linear_url": "https://linear.app/gigabyte/issue/GIG-5133/install-claude-cursor-and-git-hooks-for-local-linear-state-emits",
   "test_urls": [],
   "test_plan": [
