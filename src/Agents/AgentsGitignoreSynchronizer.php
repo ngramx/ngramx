@@ -47,6 +47,8 @@ final class AgentsGitignoreSynchronizer
             '/.github/copilot-instructions.md',
             '/.cursor/skills/ngramx-*/',
             '/.claude/skills/ngramx-*/',
+            '# Local Claude settings may include merge-installed Linear hooks.',
+            '/.claude/settings.local.json',
             '# Previous CLI wrote these unprefixed folders. Safe to delete once that CLI is gone.',
             '/.cursor/skills/create-linear-tickets/',
             '/.cursor/skills/create-pr/',

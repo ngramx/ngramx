@@ -8,9 +8,10 @@ description: >-
 
 ## Linear issue status — do not mutate via MCP
 
-- **Never** change Linear issue status with the Linear MCP (`save_issue` state/status). The cortex-coder state machine is the only automated writer; local surfaces use `ngramx linear emit` / `ngramx worktree` / `ngramx review`.
+- **Never** change Linear issue status with the Linear MCP (`save_issue` state/status). The cortex-coder state machine is the only automated writer; local surfaces use `ngramx linear emit` / `ngramx linear hook` / `ngramx worktree` / `ngramx review`.
 - Do **not** "fix" status on every prompt. Reading a ticket is fine; writing status fights the state machine and review-mode checkouts.
 - After you **create or update a pull request**, leave Linear status alone — PR/CI/Devin facts drive resting state.
+- **Review mode:** `.ngramx/worktree-mode = review` (from `ngramx review`) keeps Claude/Cursor/git hooks silent. An explicit re-prompt in that checkout claims the ticket (`agent.started`) and moves resting state toward `In Progress (agent)`.
 
 ## Ticket folder
 

@@ -25,7 +25,8 @@ class InitCommand extends Command
             ->setDescription('Initialize Ngramx configuration and directory structure')
             ->addOption('force', 'f', InputOption::VALUE_NONE, 'Overwrite existing files')
             ->addOption('skip-yaml', null, InputOption::VALUE_NONE, 'Skip creating ngramx.yml')
-            ->addOption('skip-claude', null, InputOption::VALUE_NONE, 'Skip creating/updating ~/.claude files');
+            ->addOption('skip-claude', null, InputOption::VALUE_NONE, 'Skip creating/updating ~/.claude files')
+            ->addOption('skip-hooks', null, InputOption::VALUE_NONE, 'Skip Claude/Cursor/git Linear hook installation');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -42,6 +43,7 @@ class InitCommand extends Command
             $force = $input->getOption('force');
             $skipYaml = $input->getOption('skip-yaml');
             $skipClaude = $input->getOption('skip-claude');
+            $skipHooks = (bool) $input->getOption('skip-hooks');
 
             $formatter->welcome('Initializing Ngramx');
             $formatter->section('Setting up directory structure');
@@ -59,9 +61,9 @@ class InitCommand extends Command
             }
 
             // Sync agent instructions to all configured targets
-            $this->syncAgentTargets($cwd, $formatter);
+            $this->syncAgentTargets($cwd, $formatter, !$skipHooks);
 
-            $this->showSuccessMessage($formatter, $skipYaml, $skipClaude);
+            $this->showSuccessMessage($formatter, $skipYaml, $skipClaude, $skipHooks);
 
             return Command::SUCCESS;
         } catch (\Exception $e) {
@@ -70,7 +72,7 @@ class InitCommand extends Command
         }
     }
 
-    private function syncAgentTargets(string $projectRoot, OutputFormatter $formatter): void
+    private function syncAgentTargets(string $projectRoot, OutputFormatter $formatter, bool $installHooks): void
     {
         try {
             $configLoader = new ConfigLoader(new ConfigValidator());
@@ -81,7 +83,7 @@ class InitCommand extends Command
         }
 
         $orchestrator = new AgentsSyncOrchestrator();
-        $result = $orchestrator->sync($projectRoot, $agentsConfig);
+        $result = $orchestrator->sync($projectRoot, $agentsConfig, $installHooks);
 
         $targetsChanged = $result['targets_changed'];
         $skillsChanged = $result['skills_changed'];
@@ -96,6 +98,14 @@ class InitCommand extends Command
 
         if ($skillsChanged) {
             $formatter->info('✓ Skills synchronized');
+        }
+
+        if ($result['agent_hooks_changed']) {
+            $formatter->info('✓ Installed Claude/Cursor Linear state hooks');
+        }
+
+        if ($result['git_hooks_changed']) {
+            $formatter->info('✓ Installed git post-commit/pre-push Linear hooks');
         }
     }
 
@@ -268,8 +278,12 @@ class InitCommand extends Command
         return TemplateDirectory::path($templateName);
     }
 
-    private function showSuccessMessage(OutputFormatter $formatter, bool $skipYaml, bool $skipClaude = false): void
-    {
+    private function showSuccessMessage(
+        OutputFormatter $formatter,
+        bool $skipYaml,
+        bool $skipClaude = false,
+        bool $skipHooks = false,
+    ): void {
         $formatter->section('Initialization Complete');
         $formatter->info('');
         $formatter->success('✓ Ngramx initialized successfully!');
@@ -284,6 +298,10 @@ class InitCommand extends Command
 
         $formatter->info('  ✓ Agent instructions synced to configured targets');
 
+        if (!$skipHooks) {
+            $formatter->info('  ✓ Linear state hooks (Claude/Cursor/git; opt out with --skip-hooks or agents.hooks: [])');
+        }
+
         if (!$skipClaude) {
             $formatter->info('');
             $formatter->info('Created (user-wide):');
@@ -295,7 +313,7 @@ class InitCommand extends Command
 
         if (!$skipYaml) {
             $formatter->info('  1. Review and customize ngramx.yml for your project');
-            $formatter->info('  2. Add `agents:` section to configure targets and skills');
+            $formatter->info('  2. Add `agents:` section to configure targets, skills, and hooks');
             $formatter->info('  3. Run: ngramx up');
         } else {
             $formatter->info('  1. Create a ngramx.yml file (see ngramx.example.yml)');

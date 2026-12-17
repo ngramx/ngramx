@@ -1174,10 +1174,12 @@ class ConfigLoader
     {
         $targets = $agentsConfig['targets'] ?? AgentsConfig::DEFAULT_TARGETS;
         $skills = $agentsConfig['skills'] ?? AgentsConfig::DEFAULT_SKILLS;
+        $hooks = $agentsConfig['hooks'] ?? AgentsConfig::DEFAULT_HOOKS;
 
         return new AgentsConfig(
             targets: $targets,
             skills: $skills,
+            hooks: $hooks,
         );
     }
 

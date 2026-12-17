@@ -18,6 +18,7 @@ use Ngramx\Command\InitCommand;
 use Ngramx\Command\InitGithubActionsCommand;
 use Ngramx\Command\InitPostmacloneWorkflowCommand;
 use Ngramx\Command\Linear\EmitCommand as LinearEmitCommand;
+use Ngramx\Command\Linear\HookCommand as LinearHookCommand;
 use Ngramx\Command\Linear\StatusCommand as LinearStatusCommand;
 use Ngramx\Command\LogsCommand;
 use Ngramx\Command\N8n\ExportCommand;
@@ -72,7 +73,7 @@ class Application extends BaseApplication
         'init', 'self-update', 'list', 'help', '_complete', 'completion', 'style-demo',
         'up', 'rebuild', 'codabyte:login',
         'claude-worktree:create', 'claude-worktree:remove',
-        'linear:emit', 'linear:status',
+        'linear:emit', 'linear:status', 'linear:hook',
     ];
 
     /**
@@ -84,7 +85,7 @@ class Application extends BaseApplication
         '_complete', 'completion', 'list', 'help', 'self-update', 'style-demo', 'sync-agents',
         'postmaclone', 'codabyte:login',
         'claude-worktree:create', 'claude-worktree:remove',
-        'linear:emit', 'linear:status',
+        'linear:emit', 'linear:status', 'linear:hook',
     ];
 
     /**
@@ -202,6 +203,7 @@ class Application extends BaseApplication
         $this->add(new ClaudeWorktreeRemoveCommand());
         $this->add(new LinearEmitCommand());
         $this->add(new LinearStatusCommand());
+        $this->add(new LinearHookCommand());
         $this->add(new InitGithubActionsCommand());
         $this->add(new InitPostmacloneWorkflowCommand());
         $this->add(new SyncAgentsCommand());

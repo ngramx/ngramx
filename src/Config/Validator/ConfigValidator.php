@@ -1261,6 +1261,23 @@ class ConfigValidator
                 }
             }
         }
+
+        if (isset($agents['hooks'])) {
+            if (!is_array($agents['hooks'])) {
+                throw new ConfigException('agents.hooks must be an array');
+            }
+
+            foreach ($agents['hooks'] as $index => $hook) {
+                if (!is_string($hook) || $hook === '') {
+                    throw new ConfigException("agents.hooks[$index] must be a non-empty string");
+                }
+                if (!in_array($hook, AgentsConfig::VALID_HOOKS, true)) {
+                    throw new ConfigException(
+                        "agents.hooks[$index]: unknown hook target '$hook'. Valid targets: " . implode(', ', AgentsConfig::VALID_HOOKS)
+                    );
+                }
+            }
+        }
     }
 
     /**

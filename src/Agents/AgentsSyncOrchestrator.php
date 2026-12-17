@@ -26,6 +26,8 @@ final class AgentsSyncOrchestrator
         private readonly AgentsMdSynchronizer $agentsMdSync = new AgentsMdSynchronizer(),
         private readonly SkillsSynchronizer $skillsSync = new SkillsSynchronizer(),
         private readonly AgentsGitignoreSynchronizer $gitignoreSync = new AgentsGitignoreSynchronizer(),
+        private readonly AgentHooksSynchronizer $agentHooksSync = new AgentHooksSynchronizer(),
+        private readonly GitHooksInstaller $gitHooksInstaller = new GitHooksInstaller(),
         ?CursorRulesWriter $cursorRulesWriter = null,
         ?ClaudeMdWriter $claudeMdWriter = null,
         ?CopilotInstructionsWriter $copilotWriter = null,
@@ -40,9 +42,18 @@ final class AgentsSyncOrchestrator
     /**
      * Sync all configured targets for the given project.
      *
-     * @return array{targets_changed: list<string>, skills_changed: bool, gitignore_changed: bool}
+     * Hook installation (Claude/Cursor/git) only runs when `$installHooks` is
+     * true — used by `sync-agents` / `init`, not the implicit per-command sync.
+     *
+     * @return array{
+     *   targets_changed: list<string>,
+     *   skills_changed: bool,
+     *   gitignore_changed: bool,
+     *   agent_hooks_changed: bool,
+     *   git_hooks_changed: bool,
+     * }
      */
-    public function sync(string $projectRoot, AgentsConfig $config): array
+    public function sync(string $projectRoot, AgentsConfig $config, bool $installHooks = false): array
     {
         $projectRoot = rtrim($projectRoot, '/');
         $targetsChanged = [];
@@ -66,20 +77,43 @@ final class AgentsSyncOrchestrator
         $skillsChanged = $this->skillsSync->sync($projectRoot, $config->skills);
         $gitignoreChanged = $this->gitignoreSync->sync($projectRoot);
 
+        $agentHooksChanged = false;
+        $gitHooksChanged = false;
+        if ($installHooks) {
+            $agentTargets = array_values(array_filter(
+                $config->hooks,
+                static fn (string $hook): bool => in_array($hook, ['claude', 'cursor'], true),
+            ));
+            if ($agentTargets !== []) {
+                $agentHooksChanged = $this->agentHooksSync->sync($projectRoot, $agentTargets);
+            }
+            if (in_array('git', $config->hooks, true)) {
+                $gitHooksChanged = $this->gitHooksInstaller->install($projectRoot);
+            }
+        }
+
         return [
             'targets_changed' => $targetsChanged,
             'skills_changed' => $skillsChanged,
             'gitignore_changed' => $gitignoreChanged,
+            'agent_hooks_changed' => $agentHooksChanged,
+            'git_hooks_changed' => $gitHooksChanged,
         ];
     }
 
     /**
      * Convenience method: sync using default config (for when no ngramx.yml is available).
      *
-     * @return array{targets_changed: list<string>, skills_changed: bool, gitignore_changed: bool}
+     * @return array{
+     *   targets_changed: list<string>,
+     *   skills_changed: bool,
+     *   gitignore_changed: bool,
+     *   agent_hooks_changed: bool,
+     *   git_hooks_changed: bool,
+     * }
      */
-    public function syncWithDefaults(string $projectRoot): array
+    public function syncWithDefaults(string $projectRoot, bool $installHooks = false): array
     {
-        return $this->sync($projectRoot, new AgentsConfig());
+        return $this->sync($projectRoot, new AgentsConfig(), $installHooks);
     }
 }
