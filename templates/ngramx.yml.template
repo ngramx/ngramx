@@ -72,6 +72,12 @@ commands:
     command: "bash"
     description: "Open shell in container"
 
+# agents:
+#   targets: [cursor_rules, claude_md]
+#   skills: [cursor, claude]
+#   # Linear state-machine hooks (default: claude, cursor, git). Opt out with [].
+#   hooks: [claude, cursor, git]
+
 n8n:
   workflows_dir: "./.n8n"
 

@@ -68,6 +68,8 @@ When you begin authoring work (not a passive review):
 - Prefer `ngramx worktree <ticket>` (writes `.ngramx/worktree-mode = author` and emits `work.started`), or
 - Run `ngramx linear emit work.started <ticket>` once from an author checkout.
 
+Installed Claude/Cursor hooks (`ngramx sync-agents`) then emit `agent.started` / heartbeats / debounced `agent.finished` while you work. Review checkouts stay silent until an explicit re-prompt claims the ticket.
+
 Soft-skips when `NGRAMX_STATE_TOKEN` is unset. Reading the ticket (fetch title/description into `ticket.json`) is fine.
 
 ## Workflow
